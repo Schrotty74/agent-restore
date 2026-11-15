@@ -18,24 +18,13 @@ See the [shared MCP directory guide](MCP-Wiederherstellung/MCP-Server-Ort.md) an
 
 ## Run a backup from Terminal
 
-To use the same two backup folders as the app, select them once in Codex Restore. Then open Terminal in the repository folder and run:
+Select the local backup folder in Codex Restore. Set a second folder if you want an extra copy. In Finder, double-click `Scripts/Alle Codex- und MCP-Backups.command`, or run this from the repository folder:
 
 ```sh
-(
-  domain=io.github.schrotty74.codexrestore
-  local_folder=$(defaults read "$domain" localBackupFolder 2>/dev/null) || local_folder=''
-  second_folder=$(defaults read "$domain" secondBackupFolder 2>/dev/null) || second_folder=''
-  if [ -z "$local_folder" ] || [ -z "$second_folder" ]; then
-    printf '%s\n' 'Select both backup folders in Codex Restore first.' >&2
-    exit 1
-  fi
-  CODEX_RESTORE_LOCAL="${local_folder%/MCP-Wiederherstellung}" \
-  CODEX_RESTORE_CLOUD="${second_folder%/MCP-Wiederherstellung}" \
-  python3 Scripts/alle-codex-mcp-backups.py
-)
+./Scripts/"Alle Codex- und MCP-Backups.command"
 ```
 
-Each time you run this command, it reads both folder selections saved by Codex Restore and passes them to the backup script. If you change a folder in the app, the next run uses the new location. You can close the app before running the command. If either selection is missing, the command stops before starting a backup.
+The launcher reads the current folder selections on every run, even when the app is closed. If you change a folder in the app, the next run uses the new location. Add `--check` to verify the prerequisites without starting a backup.
 
 To specify folders directly, replace both example paths below with the full paths to your prepared backup folders. Each folder should contain `MCP-Wiederherstellung`.
 
