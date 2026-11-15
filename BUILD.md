@@ -16,4 +16,14 @@ Select one prepared local backup folder and, optionally, a second prepared folde
 
 See the [shared MCP directory guide](MCP-Wiederherstellung/MCP-Server-Ort.md) and each server's `ANLEITUNG.md` for the existing recovery workflow. The example launchers in this repository accompany your own archives. Keep your existing launchers if they were customized for those archives.
 
-The command-line backup starter can use the same script independently of the app. Set `CODEX_RESTORE_LOCAL` to the full path of the local backup folder. Set `CODEX_RESTORE_CLOUD` only if you want a second copy. Use `python3 Scripts/alle-codex-mcp-backups.py --check` with the same settings to check the prerequisites without refreshing the backups. The script uses standard user-relative paths for the Codex configuration, MCP configuration and shared server locator.
+## Run a backup from Terminal
+
+Open Terminal in the repository folder. Replace the two example paths with the full paths to your prepared backup folders. Each folder should contain `MCP-Wiederherstellung`.
+
+```sh
+CODEX_RESTORE_LOCAL='/path/to/local backup folder' \
+CODEX_RESTORE_CLOUD='/path/to/second backup folder' \
+python3 Scripts/alle-codex-mcp-backups.py
+```
+
+For a local-only backup, use `CODEX_RESTORE_CLOUD=''`. To check the prerequisites without starting a backup, add `--check` after the script name. The script uses standard paths relative to your home folder to locate the Codex configuration, MCP configuration and shared server locator.

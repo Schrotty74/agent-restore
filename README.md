@@ -1,6 +1,6 @@
 # Codex Restore
 
-[Deutsch](README.de.md) · [Changelog](CHANGELOG.md) · [Build from source](BUILD.md)
+[Deutsch](README.de.md) · [Changelog](CHANGELOG.md) · [Build from source](BUILD.md) · [Run a backup from Terminal](BUILD.md#run-a-backup-from-terminal)
 
 Codex Restore is a macOS app for backing up and rebuilding an existing Codex and MCP setup. It saves backups to a local folder you select and can keep a second copy, restores Codex configuration from a ZIP, and opens the restore tools for four supported MCP servers.
 
