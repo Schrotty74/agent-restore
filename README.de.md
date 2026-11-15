@@ -19,7 +19,7 @@ Der Sicherungslauf aktualisiert eine bestehende Einrichtung. Jedes gewählte Zie
 | Sicherung | Inhalt |
 | --- | --- |
 | Codex | Skills, Plugins, Einstellungen, Anweisungen, Hooks, die Skill-Sperrdatei und die Startkonfiguration von Codex Monitor. Das ZIP ist unverschlüsselt und kann vertrauliche Einstellungen enthalten. |
-| Apple Mail MCP | Server, Mail-MCP-Konfiguration und die dazugehörigen Zugangsdaten in einem passwortgeschützten Image. |
+| [Apple Mail MCP](https://github.com/Schrotty74/apple-mail-mcp) | Server, Mail-MCP-Konfiguration und die dazugehörigen Zugangsdaten in einem passwortgeschützten Image. |
 | PhotoCraft und WordCraft | Der jeweilige Server und die zugehörige App. |
 | Pixelmator Pro MCP | Der MCP-Server. Pixelmator Pro wird gesondert installiert. |
 

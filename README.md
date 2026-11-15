@@ -21,7 +21,7 @@ A backup run refreshes an established layout. Each selected destination needs th
 | Backup | What's included |
 | --- | --- |
 | Codex | Skills, plugins, settings, instructions, hooks, the skill lock file, and the Codex Monitor launch configuration. The ZIP is unencrypted and may contain sensitive configuration. |
-| Apple Mail MCP | Server, Mail MCP configuration, and referenced credentials in a password-protected disk image. |
+| [Apple Mail MCP](https://github.com/Schrotty74/apple-mail-mcp) | Server, Mail MCP configuration, and referenced credentials in a password-protected disk image. |
 | PhotoCraft and WordCraft | The respective server and app. |
 | Pixelmator Pro MCP | The MCP server. Install Pixelmator Pro separately. |
 
