@@ -35,7 +35,7 @@ To use the same two backup folders as the app, select them once in Codex Restore
 )
 ```
 
-This command requires both folders. It stops if either selection is missing.
+Each time you run this command, it reads both folder selections saved by Codex Restore and passes them to the backup script. If you change a folder in the app, the next run uses the new location. You can close the app before running the command. If either selection is missing, the command stops before starting a backup.
 
 To specify folders directly, replace both example paths below with the full paths to your prepared backup folders. Each folder should contain `MCP-Wiederherstellung`.
 
