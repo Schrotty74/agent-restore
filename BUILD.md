@@ -18,7 +18,26 @@ See the [shared MCP directory guide](MCP-Wiederherstellung/MCP-Server-Ort.md) an
 
 ## Run a backup from Terminal
 
-Open Terminal in the repository folder. Replace the two example paths with the full paths to your prepared backup folders. Each folder should contain `MCP-Wiederherstellung`.
+To use the same two backup folders as the app, select them once in Codex Restore. Then open Terminal in the repository folder and run:
+
+```sh
+(
+  domain=io.github.schrotty74.codexrestore
+  local_folder=$(defaults read "$domain" localBackupFolder 2>/dev/null) || local_folder=''
+  second_folder=$(defaults read "$domain" secondBackupFolder 2>/dev/null) || second_folder=''
+  if [ -z "$local_folder" ] || [ -z "$second_folder" ]; then
+    printf '%s\n' 'Select both backup folders in Codex Restore first.' >&2
+    exit 1
+  fi
+  CODEX_RESTORE_LOCAL="${local_folder%/MCP-Wiederherstellung}" \
+  CODEX_RESTORE_CLOUD="${second_folder%/MCP-Wiederherstellung}" \
+  python3 Scripts/alle-codex-mcp-backups.py
+)
+```
+
+This command requires both folders. It stops if either selection is missing.
+
+To specify folders directly, replace both example paths below with the full paths to your prepared backup folders. Each folder should contain `MCP-Wiederherstellung`.
 
 ```sh
 CODEX_RESTORE_LOCAL='/path/to/local backup folder' \
