@@ -1,0 +1,41 @@
+#!/bin/bash
+set -eu
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+CONFIG="$HOME/.config/mcp-server/root"
+case "${1:-}" in
+ install)
+  TARGET="$HOME/.local/bin/mcp-server-start"
+  mkdir -p "$(dirname "$TARGET")"
+  if [ -e "$TARGET" ]; then
+   if ! cmp -s "$0" "$TARGET"; then echo 'Ein anderer zentraler MCP-Starthelfer ist bereits vorhanden; nichts überschrieben.' >&2; exit 1; fi
+  else cp "$0" "$TARGET"; chmod 755 "$TARGET"; fi
+  exit 0 ;;
+ select)
+  SELECTED=$(/usr/bin/osascript -e 'POSIX path of (choose folder with prompt "Neuen gemeinsamen MCP-Server-Ordner auswählen")') || exit 1
+  SELECTED="${SELECTED%/}"
+  [ -d "$SELECTED" ] || exit 1
+  mkdir -p "$(dirname "$CONFIG")"
+  (umask 077; printf '%s\n' "$SELECTED" > "$CONFIG")
+  printf '%s\n' 'MCP-Server-Ordner aktualisiert. Codex neu starten.'
+  exit 0 ;;
+ root|run)
+  if [ ! -s "$CONFIG" ]; then
+   if [ "$1" = run ]; then echo 'MCP-Server-Ordner ist noch nicht eingerichtet.' >&2; exit 1; fi
+   SELECTED=$(/usr/bin/osascript -e 'POSIX path of (choose folder with prompt "Gemeinsamen MCP-Server-Ordner auswählen")') || exit 1
+   SELECTED="${SELECTED%/}"
+   [ -d "$SELECTED" ] || exit 1
+   mkdir -p "$(dirname "$CONFIG")"
+   (umask 077; printf '%s\n' "$SELECTED" > "$CONFIG")
+  fi
+  IFS= read -r ROOT < "$CONFIG" || true
+  if [ -z "$ROOT" ] || [ ! -d "$ROOT" ]; then echo 'Der eingestellte MCP-Server-Ordner ist nicht erreichbar. Laufwerk verbinden oder Ort neu auswählen.' >&2; exit 1; fi
+  if [ "$1" = root ]; then printf '%s\n' "$ROOT"; exit 0; fi
+  case "${2:-}" in
+   macos-mcp) exec node "$ROOT/macos-mcp/bin/run.cjs" ;;
+   photocraft) exec "$ROOT/PhotoCraft/photocraft-sichtbar-mcp" ;;
+   wordcraft-app) exec "$ROOT/WordCraft/wordcraft-mcp" ;;
+   pixelmator-pro) exec node "$ROOT/PixelmatorPro/node_modules/pixelmator-pro-mcp/dist/index.js" ;;
+   *) echo 'Unbekannter MCP.' >&2; exit 1 ;;
+  esac ;;
+ *) echo 'Aufruf: mcp-server-start install|root|run NAME' >&2; exit 1 ;;
+esac
