@@ -4,7 +4,7 @@ project=$(cd "$(dirname "$0")/.." && pwd)
 output="$project/build"
 app="$output/Codex Restore.app"
 resources="$app/Contents/Resources"
-version=1.0
+version=$(plutil -extract CFBundleShortVersionString raw "$project/Sources/Info.plist")
 stage=$(mktemp -d "${TMPDIR:-/tmp}/codex-restore-dmg.XXXXXXXX")
 trap 'rmdir "$stage" 2>/dev/null || true' EXIT
 mkdir -p "$app/Contents/MacOS" "$resources/Scripts"
@@ -18,8 +18,9 @@ for script in alle-codex-mcp-backups.py codex-einzeln-wiederherstellen.py; do
 done
 install -m 755 "$project/MCP-Wiederherstellung/MCP-Server-Ort ändern.command" "$resources/Scripts/MCP-Server-Ort ändern.command"
 install -m 644 "$project/Sources/Info.plist" "$app/Contents/Info.plist"
+"$project/Scripts/build-monitor-helper.sh" "$app/Contents/Helpers/Codex Monitor.app"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 ditto -c -k --norsrc --noextattr --noqtn --keepParent "$app" "$output/Codex-Restore-$version-macOS-arm64.zip"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$stage"' EXIT
 ditto --norsrc --noextattr --noqtn "$app" "$stage/$(basename "$app")"

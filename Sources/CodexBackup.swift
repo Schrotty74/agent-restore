@@ -156,11 +156,14 @@ struct ContentView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var restoreTarget: RestoreTarget?
     @State private var confirmRestore = false
+    @State private var showMCPActions = false
     @State private var restoreError = false
     @AppStorage("backupTheme") private var theme = BackupTheme.system
     @AppStorage("localBackupFolder") private var localBackupFolder = ""
     @AppStorage("secondBackupFolder") private var secondBackupFolder = ""
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private var usesGlassSurfaces: Bool { theme == .glass && !reduceTransparency }
     private var isDark: Bool { colorScheme == .dark }
     private var palette: ThemePalette? { theme.palette(isDark: isDark) }
     private var ink: Color { palette?.ink ?? (isDark ? .white : Color(red: 0.08, green: 0.12, blue: 0.19)) }
@@ -172,7 +175,7 @@ struct ContentView: View {
         ZStack {
             if let palette {
                 palette.background.ignoresSafeArea()
-            } else if theme == .glass {
+            } else if usesGlassSurfaces {
                 WindowGlassBackground().ignoresSafeArea()
             } else {
                 SystemWindowBackground().ignoresSafeArea()
@@ -182,31 +185,28 @@ struct ContentView: View {
                     Image(systemName: "externaldrive.badge.checkmark")
                         .font(.system(size: 27, weight: .medium)).foregroundStyle(accent)
                         .frame(width: 56, height: 56)
-                        .themeIcon(palette: palette)
+                        .themeIcon(palette: palette, solid: reduceTransparency)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Codex Restore").font(.system(size: 25, weight: .bold))
                         Text("Sicherung für Codex und MCPs").font(.subheadline).foregroundStyle(secondaryInk(0.65))
                     }
                     Spacer(minLength: 8)
-                    Picker("Darstellung", selection: $theme) {
-                        ForEach(BackupTheme.allCases, id: \.self) { option in
-                            Text(option.label).tag(option)
-                        }
-                    }.pickerStyle(.menu)
-                      .accessibilityLabel("Darstellung")
+                    HStack {
+                        Text("Darstellung")
+                        ActionMenu(title: theme.label, accessibilityLabel: "Darstellung",
+                                   entries: BackupTheme.allCases.map { option in
+                            ActionMenuEntry(title: option.label, selected: option == theme) { theme = option }
+                        })
+                    }
                 }
                 HStack(spacing: 12) {
                     destination("Lokale Sicherung", icon: "externaldrive", path: $localBackupFolder)
                     HStack(spacing: 6) {
                         destination("Zweite Sicherung", icon: "folder", path: $secondBackupFolder, optional: true)
                         if !secondBackupFolder.isEmpty {
-                            Button {
+                            ActionButton("Zweites Sicherungsziel entfernen", systemImage: "xmark.circle", iconOnly: true) {
                                 secondBackupFolder = ""
-                            } label: {
-                                Label("Zweites Sicherungsziel entfernen", systemImage: "xmark.circle")
-                                    .labelStyle(.iconOnly)
                             }
-                            .buttonStyle(.borderless)
                             .help("Zweites Sicherungsziel entfernen")
                             .disabled(model.running || model.restoreWindowOpen || model.restoring)
                         }
@@ -223,45 +223,61 @@ struct ContentView: View {
                     Text(model.detail).font(.callout).foregroundStyle(secondaryInk(0.75)).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .themePanel(glass: theme == .glass, dark: isDark, radius: 16, palette: palette)
+                .themePanel(glass: usesGlassSurfaces, dark: isDark, radius: 16, palette: palette)
                 if !model.output.isEmpty {
                     ScrollView {
                         Text(model.output).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
                             .foregroundStyle(secondaryInk(0.68)).frame(maxWidth: .infinity, alignment: .leading)
                     }.frame(height: 100).padding(12)
-                        .themePanel(glass: theme == .glass, dark: isDark, radius: 12, palette: palette)
+                        .themePanel(glass: usesGlassSurfaces, dark: isDark, radius: 12, palette: palette)
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Codex · Apple Mail · PhotoCraft · WordCraft · Pixelmator Pro")
                         .font(.caption).foregroundStyle(secondaryInk(0.6))
-                    HStack {
-                        Button("Codex wiederherstellen") { openWindow(id: "codex-restore") }
-                            .disabled(model.running || model.restoreWindowOpen || model.restoring)
-                        Menu {
-                            ForEach(RestoreTarget.allCases) { target in
-                                Button(target.rawValue) {
-                                    restoreTarget = target
-                                    confirmRestore = true
+                    Form {
+                        Section {
+                            LabeledContent("Codex-Wiederherstellung") {
+                                Button("Öffnen …") { openWindow(id: "codex-restore") }
+                                    .nativeRestoreGlass()
+                                    .accessibilityLabel("Codex wiederherstellen")
+                            }
+                            LabeledContent("MCP-Wiederherstellung") {
+                                Button("Öffnen …") { showMCPActions = true }
+                                    .nativeRestoreGlass()
+                                    .accessibilityLabel("MCP-Wiederherstellung öffnen")
+                                    .popover(isPresented: $showMCPActions) {
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            ForEach(RestoreTarget.allCases) { target in
+                                                Button(target.rawValue) {
+                                                    showMCPActions = false
+                                                    restoreTarget = target
+                                                    confirmRestore = true
+                                                }
+                                            }
+                                            Divider()
+                                            Button("MCP-Server-Ort ändern …") {
+                                                showMCPActions = false
+                                                openServerLocation()
+                                            }
+                                        }
+                                        .padding(16)
+                                    }
+                            }
+                            LabeledContent("Codex und MCPs sichern") {
+                                Button(model.running ? "Läuft …" : "Backup starten") {
+                                    if let local = RestorePaths.backupFolder(localBackupFolder) {
+                                        model.start(local: local, second: RestorePaths.backupFolder(secondBackupFolder))
+                                    }
                                 }
+                                .nativeRestoreGlass()
+                                .disabled(localBackupFolder.isEmpty)
                             }
-                            Divider()
-                            Button("MCP-Server-Ort ändern …") { openServerLocation() }
-                        } label: {
-                            Label("MCP-Wiederherstellung", systemImage: "arrow.uturn.backward")
-                        }.disabled(model.running || model.restoreWindowOpen || model.restoring)
-                        Spacer()
-                        Button {
-                            if let local = RestorePaths.backupFolder(localBackupFolder) {
-                                model.start(local: local, second: RestorePaths.backupFolder(secondBackupFolder))
-                            }
-                        } label: {
-                            Label(model.running ? "Läuft …" : "Backup starten", systemImage: "arrow.triangle.2.circlepath")
-                                .fontWeight(.semibold).padding(.horizontal, 6).padding(.vertical, 4)
                         }
-                        .backupButtonStyle(palette: palette)
-                        .disabled(model.running || model.restoreWindowOpen || model.restoring ||
-                                  localBackupFolder.isEmpty)
                     }
+                    .formStyle(.grouped)
+                    .scrollContentBackground(.hidden)
+                    .frame(height: 156)
+                    .disabled(model.running || model.restoreWindowOpen || model.restoring)
                 }
             }.padding(28)
         }
@@ -300,8 +316,22 @@ struct ContentView: View {
         restoreError = true
     }
 
+    @ViewBuilder
     private func destination(_ title: String, icon: String, path: Binding<String>, optional: Bool = false) -> some View {
-        Button {
+        let detail = RestorePaths.backupFolder(path.wrappedValue)?.lastPathComponent
+            ?? (optional ? "Optional · Ordner auswählen …" : "Ordner auswählen …")
+        let label = HStack(spacing: 9) {
+            Image(systemName: icon).foregroundStyle(accent).frame(width: 32, height: 32)
+                .themeIcon(palette: palette, solid: reduceTransparency || usesGlassSurfaces)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.callout.weight(.medium))
+                Text(detail).font(.caption).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer()
+            Image(systemName: "chevron.up.chevron.down").font(.caption)
+        }
+        .padding(14)
+        let choose = {
             let panel = NSOpenPanel()
             panel.title = title + " auswählen"
             panel.canChooseFiles = false
@@ -311,21 +341,21 @@ struct ContentView: View {
                let folder = RestorePaths.backupFolder(selection.path) {
                 path.wrappedValue = folder.path
             }
-        } label: {
-            HStack(spacing: 9) {
-                Image(systemName: icon).foregroundStyle(accent).frame(width: 32, height: 32)
-                    .themeIcon(palette: palette)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.callout.weight(.medium))
-                    Text(RestorePaths.backupFolder(path.wrappedValue)?.lastPathComponent ?? (optional ? "Optional · Ordner auswählen …" : "Ordner auswählen …"))
-                        .font(.caption).lineLimit(1).truncationMode(.middle)
-                }
-                Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.caption)
-            }
-            .padding(14).themePanel(glass: theme == .glass, dark: isDark, radius: 12, palette: palette)
         }
-        .buttonStyle(.plain)
+        Group {
+            if #available(macOS 27.0, *), !reduceTransparency {
+                InteractiveGlassButton(title: title, systemImage: icon, prominent: false,
+                                       tint: palette?.tint, detail: detail,
+                                       folderLabel: AnyView(label.foregroundStyle(ink).accessibilityHidden(true)),
+                                       action: choose)
+                    .frame(maxWidth: .infinity)
+            } else {
+                Button(action: choose) {
+                    label.themePanel(glass: usesGlassSurfaces, dark: isDark, radius: 12, palette: palette)
+                }
+                .buttonStyle(.plain)
+            }
+        }
         .help(RestorePaths.backupFolder(path.wrappedValue)?.path ?? (title + " auswählen"))
         .disabled(model.running || model.restoreWindowOpen || model.restoring)
     }
@@ -342,16 +372,25 @@ private struct BackupItem: Codable, Identifiable, Hashable {
 private struct RestoreResult: Decodable {
     let destination: String
     let previous: String?
+    let monitorMessage: String?
 }
 private struct RestoreAllResult: Decodable {
     let count: Int
     let previous: [String]
+    let monitorMessage: String?
+}
+
+private enum RestoreScope: CaseIterable, Identifiable {
+    case openArchive, selection, archive
+    var id: Self { self }
 }
 
 private struct CodexRestoreView: View {
+    private static let monitorID = "Applications/Codex Monitor.app"
     @Environment(\.dismiss) private var dismiss
     @Environment(BackupModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage("backupTheme") private var theme = BackupTheme.system
     @AppStorage("localBackupFolder") private var localBackupFolder = ""
     @AppStorage("secondBackupFolder") private var secondBackupFolder = ""
@@ -359,13 +398,17 @@ private struct CodexRestoreView: View {
     @State private var items: [BackupItem] = []
     @State private var category = "files"
     @State private var selected: String?
+    @State private var includeMonitor = false
     @State private var busy = false
     @State private var confirm = false
     @State private var confirmAll = false
     @State private var showMessage = false
     @State private var message = ""
     private var palette: ThemePalette? { theme.palette(isDark: colorScheme == .dark) }
+    private var usesGlassSurfaces: Bool { theme == .glass && !reduceTransparency }
     private var itemName: String { items.first(where: { $0.id == selected })?.label ?? "Bestandteil" }
+    private var showingMonitor: Bool { category == "monitor" }
+    private var archiveHasMonitor: Bool { items.contains { $0.id == Self.monitorID } }
     private var filteredItems: [BackupItem] {
         items.filter { item in
             let skill = item.id.hasPrefix(".codex/skills/")
@@ -373,50 +416,72 @@ private struct CodexRestoreView: View {
             switch category {
             case "skills": return skill
             case "plugins": return plugin
-            default: return !skill && !plugin
+            default: return !skill && !plugin && item.id != Self.monitorID
             }
         }
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Codex wiederherstellen").font(.title2.weight(.semibold))
-            Text("Wähle eine Codex-Sicherung und stelle Einzelnes oder alles wieder her.").foregroundStyle(.secondary)
-            HStack {
-                Button("Backup auswählen …", action: chooseArchive).disabled(busy)
-                Text(archive?.lastPathComponent ?? "Kein Backup ausgewählt").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
-                Spacer()
+        Form {
+            Section("Aktionen") {
+                ForEach(RestoreScope.allCases) { scope in
+                    LabeledContent(restoreLabel(scope)) {
+                        restoreAction(scope)
+                            .disabled(busy || (scope == .selection && !showingMonitor && selected == nil))
+                    }
+                }
                 if busy { ProgressView().controlSize(.small) }
+                if archiveHasMonitor {
+                    Toggle("Codex Monitor bei „Alles wiederherstellen“ einschließen", isOn: $includeMonitor)
+                        .toggleStyle(.checkbox)
+                        .disabled(busy)
+                }
             }
-            Picker("Bereich", selection: $category) {
-                Text("Dateien").tag("files")
-                Text("Skills").tag("skills")
-                Text("Plugins").tag("plugins")
-            }.pickerStyle(.segmented)
-              .onChange(of: category) { _, _ in selected = nil }
-            List(filteredItems, selection: $selected) { item in
-                Text(item.label.replacingOccurrences(of: "Skill: ", with: "").replacingOccurrences(of: "Plugin: ", with: ""))
-                    .tag(item.id)
-            }.frame(minHeight: 130)
-                .scrollContentBackground(.hidden)
-                .themePanel(glass: theme == .glass, dark: colorScheme == .dark, radius: 8, palette: palette)
-            Text("Vorhandene Dateien oder Ordner werden vor dem Ersetzen gesichert.").font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Button("Schließen") { dismiss() }.disabled(busy)
-                Button("Alles wiederherstellen") { confirmAll = true }
-                    .disabled(archive == nil || busy)
-                Spacer()
-                Button("Wiederherstellen") { confirm = true }
-                    .restoreButtonStyle(palette: palette, glass: theme == .glass)
-                    .disabled(selected == nil || busy)
+            Section {
+                Picker("Bereich", selection: $category) {
+                    Text("Dateien").tag("files")
+                    Text("Skills").tag("skills")
+                    Text("Plugins").tag("plugins")
+                    Text("Codex Monitor").tag("monitor")
+                }
+                .pickerStyle(.segmented)
+                .tint(palette?.tint ?? Color(nsColor: .controlAccentColor))
+                .labelsHidden()
+                .onChange(of: category) { _, _ in selected = nil }
+
+                if showingMonitor {
+                    ContentUnavailableView("Codex Monitor", systemImage: "gearshape",
+                        description: Text("Installiert die mitgelieferte Hintergrund-App und meldet den Dienst bei macOS an. Ein ZIP ist dafür optional."))
+                } else if archive == nil {
+                    ContentUnavailableView("Codex-Sicherung auswählen", systemImage: "archivebox",
+                        description: Text("Öffne ein Codex-ZIP, um Dateien, Skills und Plugins wiederherzustellen."))
+                } else if filteredItems.isEmpty, !busy {
+                    ContentUnavailableView("Keine Bestandteile in diesem Bereich", systemImage: "archivebox")
+                } else {
+                    List(filteredItems, selection: $selected) { item in
+                        Text(item.label.replacingOccurrences(of: "Skill: ", with: "").replacingOccurrences(of: "Plugin: ", with: ""))
+                            .tag(item.id)
+                    }
+                    .frame(height: 200)
+                }
             }
-        }.padding(18).frame(minWidth: 520, minHeight: 340)
+            Section {
+                LabeledContent("Vorhandene Dateien werden vor dem Ersetzen gesichert.") {
+                    Button("Schließen") { dismiss() }
+                        .nativeRestoreGlass()
+                        .disabled(busy)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .frame(minWidth: 520, minHeight: 420)
         .foregroundStyle(palette?.ink ?? .primary)
         .tint(palette?.tint)
         .ivoryContentAppearance(theme)
         .background {
             if let palette {
                 palette.background.ignoresSafeArea()
-            } else if theme == .glass {
+            } else if usesGlassSurfaces {
                 WindowGlassBackground().ignoresSafeArea()
             } else {
                 SystemWindowBackground().ignoresSafeArea()
@@ -424,22 +489,50 @@ private struct CodexRestoreView: View {
         }
         .onAppear { model.restoreWindowOpen = true }
         .onDisappear { model.restoreWindowOpen = false }
-        .alert("Bestandteil wiederherstellen?", isPresented: $confirm) {
+        .alert(showingMonitor ? "Codex Monitor wiederherstellen?" : "Bestandteil wiederherstellen?", isPresented: $confirm) {
             Button("Abbrechen", role: .cancel) {}
             Button("Wiederherstellen") { restore() }
         } message: {
-            Text("\(itemName) wird aus dem ausgewählten Backup wiederhergestellt. Ein vorhandenes Ziel wird vorher gesichert. Codex danach bei Bedarf neu starten.")
+            if showingMonitor {
+                Text("Codex Monitor wird installiert und bei macOS als Hintergrunddienst angemeldet. Eine vorhandene Monitor-App wird vorher gesichert.")
+            } else {
+                Text("\(itemName) wird aus dem ausgewählten Backup wiederhergestellt. Ein vorhandenes Ziel wird vorher gesichert. Codex danach bei Bedarf neu starten.")
+            }
         }
         .alert("Gesamte Codex-Sicherung wiederherstellen?", isPresented: $confirmAll) {
             Button("Abbrechen", role: .cancel) {}
             Button("Alles wiederherstellen") { restoreAll() }
         } message: {
-            Text("Skills, Plugins, Einstellungen und die übrigen enthaltenen Codex-Dateien werden ersetzt. Vorhandene Stände werden vorher gesichert. Starte Codex danach neu.")
+            Text("Skills, Plugins, Einstellungen und die übrigen enthaltenen Codex-Dateien werden ersetzt. Vorhandene Stände werden vorher gesichert. Starte Codex danach neu."
+                 + (archiveHasMonitor && includeMonitor ? " Codex Monitor wird ebenfalls installiert und angemeldet." : ""))
         }
         .alert("Wiederherstellung", isPresented: $showMessage) {
             Button("OK", role: .cancel) {}
         } message: { Text(message) }
     }
+    private func restoreLabel(_ scope: RestoreScope) -> String {
+        switch scope {
+        case .openArchive: archive?.lastPathComponent ?? "Kein Backup ausgewählt"
+        case .selection: showingMonitor ? "Codex Monitor" : "Ausgewählter Bestandteil"
+        case .archive: "Gesamtes Backup"
+        }
+    }
+
+    private func restoreAction(_ scope: RestoreScope) -> some View {
+        let isMonitor = scope == .selection && showingMonitor
+        let label = scope == .openArchive ? "Backup auswählen …" : (isMonitor ? "Installieren …" : "Wiederherstellen …")
+        return Button(label) {
+            switch scope {
+            case .openArchive: chooseArchive()
+            case .selection: confirm = true
+            case .archive:
+                if items.isEmpty { chooseArchive() } else { confirmAll = true }
+            }
+        }
+        .nativeRestoreGlass()
+        .accessibilityLabel(scope == .openArchive ? "Backup auswählen" : (isMonitor ? "Codex Monitor installieren" : "\(restoreLabel(scope)) wiederherstellen"))
+    }
+
     private func chooseArchive() {
         let panel = NSOpenPanel()
         panel.title = "Codex-Sicherung auswählen"
@@ -449,34 +542,43 @@ private struct CodexRestoreView: View {
             .compactMap(RestorePaths.backupFolder)
             .first { FileManager.default.fileExists(atPath: $0.path) }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        archive = url; items = []; selected = nil; busy = true
+        archive = url; items = []; selected = nil; includeMonitor = false; busy = true
         runHelper(["list", url.path]) { data in
             do { items = try JSONDecoder().decode([BackupItem].self, from: data) }
             catch { message = "Die Liste konnte nicht gelesen werden."; showMessage = true }
         }
     }
     private func restore() {
-        guard let archive, let selected else { return }
+        let arguments: [String]
+        if showingMonitor {
+            arguments = ["install-monitor"]
+        } else {
+            guard let archive, let selected else { return }
+            arguments = ["restore", archive.path, selected]
+        }
         busy = true
-        runHelper(["restore", archive.path, selected]) { data in
+        runHelper(arguments) { data in
             do {
                 let result = try JSONDecoder().decode(RestoreResult.self, from: data)
                 message = "Wiederhergestellt: \(result.destination)"
                 if let previous = result.previous { message += "\n\nVorheriger Stand gesichert: \(previous)" }
+                if let monitorMessage = result.monitorMessage { message += "\n\n" + monitorMessage }
             } catch { message = "Das Ergebnis konnte nicht gelesen werden." }
             showMessage = true
         }
     }
     private func restoreAll() {
-        guard let archive else { return }
+        guard let archive, !items.isEmpty else { return }
         busy = true
-        runHelper(["restore-all", archive.path]) { data in
+        let options = archiveHasMonitor && includeMonitor ? [] : ["--without-monitor"]
+        runHelper(["restore-all", archive.path] + options) { data in
             do {
                 let result = try JSONDecoder().decode(RestoreAllResult.self, from: data)
                 message = "\(result.count) Bestandteile wiederhergestellt."
                 if !result.previous.isEmpty {
                     message += "\n\nVorherige Stände gesichert:\n" + result.previous.joined(separator: "\n")
                 }
+                if let monitorMessage = result.monitorMessage { message += "\n\n" + monitorMessage }
                 message += "\n\nBitte Codex neu starten."
             } catch { message = "Das Ergebnis konnte nicht gelesen werden." }
             showMessage = true
@@ -570,33 +672,309 @@ private extension View {
             self.background(dark ? Color.white.opacity(0.07) : Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: radius))
         }
     }
-    @ViewBuilder func themeIcon(palette: ThemePalette?) -> some View {
+    @ViewBuilder func themeIcon(palette: ThemePalette?, solid: Bool) -> some View {
         if let palette {
             self.background(palette.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        } else if solid {
+            self.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
         } else if #available(macOS 26.0, *) {
             self.glassEffect(.regular.tint(.cyan.opacity(0.16)), in: .rect(cornerRadius: 14))
         } else {
             self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
         }
     }
-    @ViewBuilder func backupButtonStyle(palette: ThemePalette?) -> some View {
-        if let palette {
-            self.buttonStyle(.borderedProminent).tint(palette.buttonTint)
+}
+
+private struct NativeRestoreGlass: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content.buttonStyle(.bordered).buttonBorderShape(.capsule)
+        } else if #available(macOS 27.0, *), !reduceMotion {
+            content.buttonStyle(.glass(.regular.interactive()))
         } else if #available(macOS 26.0, *) {
-            self.buttonStyle(.glassProminent).tint(.cyan)
+            content.buttonStyle(.glass)
         } else {
-            self.buttonStyle(.borderedProminent).tint(.cyan)
+            content.buttonStyle(.bordered)
+        }
+    }
+}
+
+private extension View {
+    func nativeRestoreGlass() -> some View { modifier(NativeRestoreGlass()) }
+}
+
+private struct ActionButton: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let title: String
+    let systemImage: String?
+    let prominent: Bool
+    let tint: Color?
+    let iconOnly: Bool
+    let toolbarSize: Bool
+    let action: () -> Void
+
+    init(_ title: String, systemImage: String? = nil, prominent: Bool = false,
+         tint: Color? = nil, iconOnly: Bool = false, toolbarSize: Bool = false,
+         action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.prominent = prominent
+        self.tint = tint
+        self.iconOnly = iconOnly
+        self.toolbarSize = toolbarSize
+        self.action = action
+    }
+
+    @ViewBuilder private var label: some View {
+        if iconOnly, let systemImage {
+            Label(title, systemImage: systemImage).labelStyle(.iconOnly)
+        } else if let systemImage {
+            Label(title, systemImage: systemImage)
+        } else {
+            Text(title)
         }
     }
 
-    @ViewBuilder func restoreButtonStyle(palette: ThemePalette?, glass: Bool) -> some View {
-        if glass {
-            self.backupButtonStyle(palette: nil)
-        } else {
-            self.buttonStyle(.borderedProminent).tint(palette?.buttonTint)
+    private var standardButton: some View {
+        Button(action: action) {
+            label
+                .fontWeight(prominent ? .semibold : .regular)
+                .frame(maxWidth: toolbarSize ? .infinity : nil)
+                .frame(minHeight: toolbarSize ? 24 : (prominent && systemImage != nil ? 24 : nil))
         }
     }
 
+    var body: some View {
+        if reduceTransparency {
+            if iconOnly {
+                standardButton.buttonStyle(.borderless)
+            } else if #available(macOS 27.0, *), prominent {
+                standardButton.buttonStyle(OpaqueCapsuleButtonStyle())
+            } else if prominent {
+                standardButton.buttonStyle(.borderedProminent)
+            } else {
+                standardButton.buttonStyle(.bordered)
+            }
+        } else if #available(macOS 27.0, *) {
+            InteractiveGlassButton(title: title, systemImage: systemImage,
+                                   prominent: prominent, tint: tint, iconOnly: iconOnly,
+                                   toolbarSize: toolbarSize, action: action)
+        } else if #available(macOS 26.0, *) {
+            if prominent {
+                standardButton.buttonStyle(.glassProminent).buttonBorderShape(.capsule).tint(tint)
+            } else {
+                standardButton.buttonStyle(.glass).buttonBorderShape(.capsule)
+            }
+        } else if prominent {
+            standardButton.buttonStyle(.borderedProminent).tint(tint)
+        } else {
+            standardButton.buttonStyle(.bordered)
+        }
+    }
+}
+
+private struct ActionMenuEntry {
+    let title: String
+    var selected = false
+    var separatorBefore = false
+    let action: () -> Void
+}
+
+private struct ActionMenu: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let title: String
+    var accessibilityLabel: String? = nil
+    var systemImage: String? = nil
+    var toolbarSize = false
+    let entries: [ActionMenuEntry]
+
+    var body: some View {
+        if #available(macOS 27.0, *), !reduceTransparency {
+            InteractiveGlassButton(title: title, systemImage: systemImage, prominent: false, tint: nil,
+                                   toolbarSize: toolbarSize, accessibilityTitle: accessibilityLabel,
+                                   menuEntries: entries, action: {})
+        } else {
+            Menu {
+                ForEach(entries.indices, id: \.self) { index in
+                    let entry = entries[index]
+                    if entry.separatorBefore { Divider() }
+                    Button(action: entry.action) {
+                        if entry.selected {
+                            Label(entry.title, systemImage: "checkmark")
+                        } else {
+                            Text(entry.title)
+                        }
+                    }
+                }
+            } label: {
+                Group {
+                    if let systemImage { Label(title, systemImage: systemImage) } else { Text(title) }
+                }
+                .frame(maxWidth: toolbarSize ? .infinity : nil)
+                .frame(minHeight: toolbarSize ? 24 : nil)
+            }
+            .menuStyle(.button)
+            .accessibilityLabel(accessibilityLabel ?? title)
+        }
+    }
+}
+
+@available(macOS 27.0, *)
+private struct InteractiveGlassButton: NSViewRepresentable {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    let title: String
+    let systemImage: String?
+    let prominent: Bool
+    let tint: Color?
+    var iconOnly = false
+    var toolbarSize = false
+    var detail: String? = nil
+    var folderLabel: AnyView? = nil
+    var accessibilityTitle: String? = nil
+    var menuEntries: [ActionMenuEntry] = []
+    let action: () -> Void
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+        var entries: [ActionMenuEntry] = []
+        init(action: @escaping () -> Void) { self.action = action }
+        @objc func activate(_ button: NSButton) {
+            if entries.isEmpty {
+                action()
+            } else {
+                presentMenu(from: button)
+            }
+        }
+        func presentMenu(from view: NSView) {
+            let menu = NSMenu()
+            for (index, entry) in entries.enumerated() {
+                if entry.separatorBefore { menu.addItem(.separator()) }
+                let item = NSMenuItem(title: entry.title, action: #selector(selectEntry(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = index
+                item.state = entry.selected ? .on : .off
+                menu.addItem(item)
+            }
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.minY), in: view)
+        }
+        @objc private func selectEntry(_ item: NSMenuItem) {
+            guard entries.indices.contains(item.tag) else { return }
+            entries[item.tag].action()
+        }
+    }
+
+    final class FolderLabelView: NSHostingView<AnyView> {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    final class GlassView: NSGlassEffectView {
+        let buttonContainer = NSView()
+        let button = NSButton()
+        var folderLabelView: FolderLabelView?
+
+        override func layout() {
+            super.layout()
+            if cornerRadius != bounds.height / 2 { cornerRadius = bounds.height / 2 }
+            if contentView === buttonContainer {
+                buttonContainer.frame = buttonContainer.superview?.bounds ?? bounds
+                button.frame = buttonContainer.bounds
+                folderLabelView?.frame = buttonContainer.bounds
+            } else {
+                button.frame = button.superview?.bounds ?? bounds
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    func makeNSView(context: Context) -> GlassView {
+        let view = GlassView()
+        view.button.setButtonType(.momentaryPushIn)
+        view.button.isBordered = false
+        view.button.imagePosition = .imageLeading
+        view.button.imageHugsTitle = true
+        view.button.lineBreakMode = .byTruncatingTail
+        view.button.target = context.coordinator
+        view.button.action = #selector(Coordinator.activate(_:))
+        if folderLabel != nil || iconOnly {
+            view.buttonContainer.addSubview(view.button)
+            if let folderLabel {
+                let labelView = FolderLabelView(rootView: folderLabel)
+                view.buttonContainer.addSubview(labelView)
+                view.folderLabelView = labelView
+            }
+            view.contentView = view.buttonContainer
+        } else {
+            view.contentView = view.button
+        }
+        return view
+    }
+
+    func updateNSView(_ view: GlassView, context: Context) {
+        context.coordinator.action = action
+        context.coordinator.entries = menuEntries
+        let label = accessibilityTitle ?? title
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: prominent ? .semibold : .regular)
+        view.button.font = font
+        view.button.imagePosition = iconOnly ? .imageOnly : .imageLeading
+        view.button.setAccessibilityLabel(label)
+        view.button.setAccessibilityValue(detail ?? (accessibilityTitle == nil ? nil : title))
+        if let folderLabel {
+            view.folderLabelView?.rootView = AnyView(folderLabel.opacity(isEnabled ? 1 : 0.42))
+            view.button.title = ""
+        } else if iconOnly {
+            view.button.title = ""
+        } else {
+            view.button.title = menuEntries.isEmpty ? title : title + "  ⌄"
+        }
+        view.button.image = folderLabel == nil
+            ? systemImage.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+            : nil
+        view.button.isEnabled = isEnabled
+        view.tintColor = tint.map { NSColor($0).withAlphaComponent(0.38) }
+        view.effectIsInteractive = isEnabled && !reduceMotion
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: GlassView, context: Context) -> CGSize? {
+        let size = nsView.button.intrinsicContentSize
+        if toolbarSize {
+            return CGSize(width: 212, height: 24)
+        }
+        if let label = nsView.folderLabelView {
+            return CGSize(width: proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? label.fittingSize.width,
+                          height: 60)
+        }
+        if iconOnly {
+            let side = max(34, size.width, size.height)
+            return CGSize(width: side, height: side)
+        }
+        return CGSize(width: size.width + (systemImage == nil ? 24 : 36),
+                      height: max(size.height, systemImage == nil ? 24 : 32))
+    }
+}
+
+private struct OpaqueCapsuleButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .foregroundStyle(Color(nsColor: .labelColor).opacity(isEnabled ? 1 : 0.42))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background {
+                Capsule()
+                    .fill(Color(nsColor: .controlColor))
+                    .overlay {
+                        Capsule().fill(Color(nsColor: .labelColor).opacity(configuration.isPressed ? 0.16 : 0.08))
+                    }
+            }
+            .contentShape(.capsule)
+    }
 }
 
 @main struct CodexRestoreApp: App {

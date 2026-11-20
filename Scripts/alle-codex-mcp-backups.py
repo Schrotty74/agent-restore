@@ -21,7 +21,10 @@ SERVER_CONFIG = USER_HOME / '.config/mcp-server/root'
 MCP_START = USER_HOME / '.local/bin/mcp-server-start'
 MAIL_CONFIG = USER_HOME / '.config/macos-mcp/mail.json'
 GMAIL_CONFIG = USER_HOME / '.config/macos-mcp/gmail.json'
-CODEX_ITEMS = ['.codex/skills', '.codex/plugins', '.codex/config.toml', '.codex/AGENTS.md', '.codex/hooks.json', '.agents/.skill-lock.json', 'Library/LaunchAgents/com.kevinke.codex-monitor.plist']
+CODEX_ITEMS = ['.codex/skills', '.codex/plugins', '.codex/config.toml', '.codex/AGENTS.md', '.codex/hooks.json', '.agents/.skill-lock.json']
+MONITOR_APP = 'Applications/Codex Monitor.app'
+XCODE_SKILLS = 'Library/Developer/Xcode/CodingAssistant/codex/skills'
+XCODE_LINKS_FILE = 'xcode-skill-links.json'
 APPS = ['PhotoCraft', 'WordCraft', 'PixelmatorPro']
 ZIP_RE = re.compile(r'^codex sicherung(?: (\d{4}-\d{2}-\d{2} \d{2}-\d{2}(?:-\d{2})?))?\.zip$')
 
@@ -129,6 +132,16 @@ def build_mail(old_image, dest, server_root, password, mail_data, entries):
             fail('Das Mail-Backup ist noch eingebunden; der temporäre Ordner muss erhalten bleiben.')
 
 
+def xcode_humanizer_links():
+    links = []
+    for name in ('humanizer', 'humanizer-de'):
+        link = USER_HOME / XCODE_SKILLS / name
+        skill = USER_HOME / '.codex/skills' / name
+        if link.is_symlink() and link.is_dir() and (skill / 'SKILL.md').is_file() and link.samefile(skill):
+            links.append(name)
+    return links
+
+
 def build_codex(stage, name, old_zip):
     # Isoliertes Arbeitsverzeichnis mit 0700; enthält dieselben Daten wie das bewusst unverschlüsselte Codex-Backup.
     with tempfile.TemporaryDirectory(prefix='codex-sicherung-') as temp:
@@ -142,6 +155,13 @@ def build_codex(stage, name, old_zip):
                 shutil.copytree(source, target, symlinks=True)
             else:
                 shutil.copy2(source, target, follow_symlinks=False)
+        links = xcode_humanizer_links()
+        if links:
+            (folder / XCODE_LINKS_FILE).write_text(json.dumps(links), encoding='utf-8')
+        monitor = USER_HOME / MONITOR_APP
+        has_monitor = (monitor / 'Contents/Info.plist').is_file()
+        if has_monitor:
+            run(['/usr/bin/ditto', str(monitor), str(folder / MONITOR_APP)])
         with zipfile.ZipFile(old_zip) as archive:
             docs = [n for n in archive.namelist() if n.startswith('codex sicherung/') and '/' not in n[len('codex sicherung/'):] and 'wiederherstell' in n.lower() and not n.endswith('/')]
             for doc in docs:
@@ -153,6 +173,8 @@ def build_codex(stage, name, old_zip):
         if bad:
             fail('Die Codex-ZIP ist beschädigt.')
         names = archive.namelist()
+        if has_monitor and 'codex sicherung/' + MONITOR_APP + '/Contents/Info.plist' not in names:
+            fail('Die Codex-Monitor-App fehlt im ZIP.')
         for item in CODEX_ITEMS:
             prefix = 'codex sicherung/' + item
             if not any(n == prefix or n.startswith(prefix + '/') for n in names):

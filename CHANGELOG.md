@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1
+
+- Use native SwiftUI Liquid Glass buttons in the main action area and the Codex restore window. Use standard buttons when Reduce Transparency is enabled.
+- Include the Codex Monitor background app in new backups when installed. Restore it separately or include it in a full Codex restore.
+- Save and recreate Xcode’s links to the English and German Humanizer skills when those links are configured.
+- Read the app’s saved backup destinations when running the Terminal launcher. The second destination remains optional.
+
 ## 1.0
 
 - Initial release of Codex Restore for Apple silicon Macs.
