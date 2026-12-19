@@ -152,6 +152,12 @@ private struct ThemePalette {
 }
 
 struct ContentView: View {
+    private enum DashboardSection {
+        case backups
+        case chats
+    }
+
+    @State private var section = DashboardSection.backups
     @Environment(BackupModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @State private var restoreTarget: RestoreTarget?
@@ -172,7 +178,44 @@ struct ContentView: View {
         ink.opacity(palette == nil ? opacity : 0.85)
     }
     var body: some View {
-        ZStack {
+        VStack(alignment: .leading, spacing: 22) {
+            HStack(spacing: 14) {
+                Image(systemName: "externaldrive.badge.checkmark")
+                    .font(.system(size: 27, weight: .medium)).foregroundStyle(accent)
+                    .frame(width: 56, height: 56)
+                    .themeIcon(palette: palette, solid: reduceTransparency)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Codex Restore").font(.system(size: 25, weight: .bold))
+                    Text("Sicherung für Codex und MCPs").font(.subheadline).foregroundStyle(secondaryInk(0.65))
+                }
+                Spacer(minLength: 8)
+                HStack {
+                    Text("Darstellung")
+                    ActionMenu(title: theme.label, accessibilityLabel: "Darstellung",
+                               entries: BackupTheme.allCases.map { option in
+                        ActionMenuEntry(title: option.label, selected: option == theme) { theme = option }
+                    })
+                }
+            }
+            backupSetup
+            Picker("Bereich", selection: $section) {
+                Text("Codex & MCPs").tag(DashboardSection.backups)
+                Text("Chats").tag(DashboardSection.chats)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            switch section {
+            case .backups:
+                backupSection
+            case .chats:
+                chatSection
+            }
+        }
+        .padding(28)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 560)
+        .background {
             if let palette {
                 palette.background.ignoresSafeArea()
             } else if usesGlassSurfaces {
@@ -180,110 +223,9 @@ struct ContentView: View {
             } else {
                 SystemWindowBackground().ignoresSafeArea()
             }
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(spacing: 14) {
-                    Image(systemName: "externaldrive.badge.checkmark")
-                        .font(.system(size: 27, weight: .medium)).foregroundStyle(accent)
-                        .frame(width: 56, height: 56)
-                        .themeIcon(palette: palette, solid: reduceTransparency)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Codex Restore").font(.system(size: 25, weight: .bold))
-                        Text("Sicherung für Codex und MCPs").font(.subheadline).foregroundStyle(secondaryInk(0.65))
-                    }
-                    Spacer(minLength: 8)
-                    HStack {
-                        Text("Darstellung")
-                        ActionMenu(title: theme.label, accessibilityLabel: "Darstellung",
-                                   entries: BackupTheme.allCases.map { option in
-                            ActionMenuEntry(title: option.label, selected: option == theme) { theme = option }
-                        })
-                    }
-                }
-                HStack(spacing: 12) {
-                    destination("Lokale Sicherung", icon: "externaldrive", path: $localBackupFolder)
-                    HStack(spacing: 6) {
-                        destination("Zweite Sicherung", icon: "folder", path: $secondBackupFolder, optional: true)
-                        if !secondBackupFolder.isEmpty {
-                            ActionButton("Zweites Sicherungsziel entfernen", systemImage: "xmark.circle", iconOnly: true) {
-                                secondBackupFolder = ""
-                            }
-                            .help("Zweites Sicherungsziel entfernen")
-                            .disabled(model.running || model.restoreWindowOpen || model.restoring)
-                        }
-                    }
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Image(systemName: model.success == true ? "checkmark.circle.fill" : model.success == false ? "exclamationmark.circle.fill" : "shield.lefthalf.filled")
-                            .foregroundStyle(model.success == false ? .orange : accent)
-                        Text(model.state).font(.headline)
-                        Spacer()
-                        if model.running { ProgressView().controlSize(.small).tint(accent) }
-                    }
-                    Text(model.detail).font(.callout).foregroundStyle(secondaryInk(0.75)).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .themePanel(glass: usesGlassSurfaces, dark: isDark, radius: 16, palette: palette)
-                if !model.output.isEmpty {
-                    ScrollView {
-                        Text(model.output).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
-                            .foregroundStyle(secondaryInk(0.68)).frame(maxWidth: .infinity, alignment: .leading)
-                    }.frame(height: 100).padding(12)
-                        .themePanel(glass: usesGlassSurfaces, dark: isDark, radius: 12, palette: palette)
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Codex · Apple Mail · PhotoCraft · WordCraft · Pixelmator Pro")
-                        .font(.caption).foregroundStyle(secondaryInk(0.6))
-                    Form {
-                        Section {
-                            LabeledContent("Codex-Wiederherstellung") {
-                                Button("Öffnen …") { openWindow(id: "codex-restore") }
-                                    .nativeRestoreGlass()
-                                    .accessibilityLabel("Codex wiederherstellen")
-                            }
-                            LabeledContent("MCP-Wiederherstellung") {
-                                Button("Öffnen …") { showMCPActions = true }
-                                    .nativeRestoreGlass()
-                                    .accessibilityLabel("MCP-Wiederherstellung öffnen")
-                                    .popover(isPresented: $showMCPActions) {
-                                        VStack(alignment: .leading, spacing: 8) {
-                                            ForEach(RestoreTarget.allCases) { target in
-                                                Button(target.rawValue) {
-                                                    showMCPActions = false
-                                                    restoreTarget = target
-                                                    confirmRestore = true
-                                                }
-                                            }
-                                            Divider()
-                                            Button("MCP-Server-Ort ändern …") {
-                                                showMCPActions = false
-                                                openServerLocation()
-                                            }
-                                        }
-                                        .padding(16)
-                                    }
-                            }
-                            LabeledContent("Codex und MCPs sichern") {
-                                Button(model.running ? "Läuft …" : "Backup starten") {
-                                    if let local = RestorePaths.backupFolder(localBackupFolder) {
-                                        model.start(local: local, second: RestorePaths.backupFolder(secondBackupFolder))
-                                    }
-                                }
-                                .nativeRestoreGlass()
-                                .disabled(localBackupFolder.isEmpty)
-                            }
-                        }
-                    }
-                    .formStyle(.grouped)
-                    .scrollContentBackground(.hidden)
-                    .frame(height: 156)
-                    .disabled(model.running || model.restoreWindowOpen || model.restoring)
-                }
-            }.padding(28)
         }
         .foregroundStyle(ink)
         .ivoryContentAppearance(theme)
-        .frame(minWidth: 560, idealWidth: 560, minHeight: 500)
         .alert("MCP wiederherstellen?", isPresented: $confirmRestore) {
             Button("Abbrechen", role: .cancel) { restoreTarget = nil }
             Button("Wiederherstellen") { openRestore() }
@@ -296,6 +238,110 @@ struct ContentView: View {
             Text("Das Skript wurde nicht gefunden oder konnte nicht geöffnet werden. Prüfe, ob das Sicherungslaufwerk verbunden ist.")
         }
     }
+
+    @ViewBuilder
+    private var backupSetup: some View {
+        HStack(spacing: 12) {
+            destination("Lokale Sicherung", icon: "externaldrive", path: $localBackupFolder)
+            HStack(spacing: 6) {
+                destination("Zweite Sicherung", icon: "folder", path: $secondBackupFolder, optional: true)
+                if !secondBackupFolder.isEmpty {
+                    ActionButton("Zweites Sicherungsziel entfernen", systemImage: "xmark.circle", iconOnly: true) {
+                        secondBackupFolder = ""
+                    }
+                    .help("Zweites Sicherungsziel entfernen")
+                    .disabled(model.running || model.restoreWindowOpen || model.restoring)
+                }
+            }
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: model.success == true ? "checkmark.circle.fill" : model.success == false ? "exclamationmark.circle.fill" : "shield.lefthalf.filled")
+                    .foregroundStyle(model.success == false ? .orange : accent)
+                Text(model.state).font(.headline)
+                Spacer()
+                if model.running { ProgressView().controlSize(.small).tint(accent) }
+            }
+            Text(model.detail).font(.callout).foregroundStyle(secondaryInk(0.75)).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .themePanel(glass: usesGlassSurfaces, dark: isDark, radius: 16, palette: palette)
+    }
+
+    private var backupSection: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if !model.output.isEmpty {
+                ScrollView {
+                    Text(model.output).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                        .foregroundStyle(secondaryInk(0.68)).frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(height: 100).padding(12)
+                    .themePanel(glass: usesGlassSurfaces, dark: isDark, radius: 12, palette: palette)
+            }
+            actionPanel {
+                LabeledContent("Codex-Wiederherstellung") {
+                    Button("Öffnen …") { openWindow(id: "codex-restore") }
+                        .nativeRestoreGlass()
+                        .accessibilityLabel("Codex wiederherstellen")
+                }
+                Divider()
+                LabeledContent("MCP-Wiederherstellung") {
+                    Button("Öffnen …") { showMCPActions = true }
+                        .nativeRestoreGlass()
+                        .accessibilityLabel("MCP-Wiederherstellung öffnen")
+                        .popover(isPresented: $showMCPActions) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(RestoreTarget.allCases) { target in
+                                    Button(target.rawValue) {
+                                        showMCPActions = false
+                                        restoreTarget = target
+                                        confirmRestore = true
+                                    }
+                                }
+                                Divider()
+                                Button("MCP-Server-Ort ändern …") {
+                                    showMCPActions = false
+                                    openServerLocation()
+                                }
+                            }
+                            .padding(16)
+                        }
+                }
+                Divider()
+                LabeledContent("Codex und MCPs sichern") {
+                    Button(model.running ? "Läuft …" : "Backup starten") {
+                        if let local = RestorePaths.backupFolder(localBackupFolder) {
+                            model.start(local: local, second: RestorePaths.backupFolder(secondBackupFolder))
+                        }
+                    }
+                    .nativeRestoreGlass()
+                    .disabled(localBackupFolder.isEmpty)
+                }
+            }
+        }
+    }
+
+    private var chatSection: some View {
+        actionPanel {
+            LabeledContent("Codex-Chats sichern") {
+                Button("Chats sichern …") { openWindow(id: "codex-chat-backup") }
+                    .nativeRestoreGlass()
+            }
+            Divider()
+            LabeledContent("Einzelnen Codex-Chat wiederherstellen") {
+                Button("Chat wiederherstellen …") { openWindow(id: "codex-chat-restore") }
+                    .nativeRestoreGlass()
+            }
+        }
+    }
+
+    private func actionPanel<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 8, content: content)
+            .labeledContentStyle(DashboardActionStyle())
+            .padding(12)
+            .themePanel(glass: false, dark: isDark, radius: 12, palette: palette)
+            .disabled(model.running || model.restoreWindowOpen || model.restoring)
+    }
+
     private func openServerLocation() {
         let script = RestorePaths.bundledScript("MCP-Server-Ort ändern.command")
         guard FileManager.default.isExecutableFile(atPath: script.path), NSWorkspace.shared.open(script) else {
@@ -636,6 +682,17 @@ private struct SystemWindowBackground: View {
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
+    }
+}
+
+private struct DashboardActionStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label
+                .frame(maxWidth: .infinity, alignment: .leading)
+            configuration.content
+                .fixedSize(horizontal: true, vertical: false)
+        }
     }
 }
 
@@ -981,11 +1038,20 @@ private struct OpaqueCapsuleButtonStyle: ButtonStyle {
     @State private var model = BackupModel()
     var body: some Scene {
         WindowGroup { ContentView().environment(model) }
-            .windowResizability(.contentMinSize)
+            .windowResizability(.contentSize)
         Window("Codex wiederherstellen", id: "codex-restore") {
             CodexRestoreView().environment(model)
         }
         .defaultSize(width: 620, height: 500)
         .windowResizability(.contentMinSize)
+        Window("Codex-Chats sichern", id: "codex-chat-backup") {
+            CodexChatBackupView()
+        }
+        .defaultSize(width: 640, height: 460)
+        .windowResizability(.contentMinSize)
+        Window("Codex-Chat wiederherstellen", id: "codex-chat-restore") {
+            CodexChatRestoreView()
+        }
+        .windowResizability(.contentSize)
     }
 }

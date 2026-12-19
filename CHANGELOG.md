@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2
+
+- Back up one local Codex chat, all active chats, or all archived chats. Keep the original session file and optionally add a Markdown copy.
+- Restore a single chat from its backup folder or session file, including Zstandard-compressed sessions. Open it in Codex after restoration.
+- Put Codex and MCP actions on their own tab and group chat actions on the **Chats** tab. The main window fits the content of the selected tab.
+
 ## 1.1
 
 - Use native SwiftUI Liquid Glass buttons in the main action area and the Codex restore window. Use standard buttons when Reduce Transparency is enabled.

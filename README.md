@@ -6,11 +6,13 @@ Codex Restore is a macOS app for backing up and rebuilding an existing Codex and
 
 ## Install
 
-Download the DMG from [Releases](https://github.com/Schrotty74/codex-restore/releases), open it, and drag **Codex Restore** onto the **Applications** link. The ZIP contains the same app. Version 1.1 runs on Apple silicon Macs with macOS 14 or later. Backups and Codex ZIP restoration require Python 3.10 or later. The app is signed ad hoc and is not notarized. Gatekeeper may ask you to approve the first launch in **System Settings → Privacy & Security**.
+Download the DMG from [Releases](https://github.com/Schrotty74/codex-restore/releases), open it, and drag **Codex Restore** onto the **Applications** link. The ZIP contains the same app. Version 1.2 runs on Apple silicon Macs with macOS 14 or later. Codex and MCP backups and Codex ZIP restoration require Python 3.10 or later. The app is signed ad hoc and is not notarized. Gatekeeper may ask you to approve the first launch in **System Settings → Privacy & Security**.
 
 The app and its restore scripts currently display German text. The English labels below explain what to look for.
 
 ## Back up your setup
+
+Open the **Codex & MCPs** tab for setup backups.
 
 1. Click **Lokale Sicherung** and select the existing folder that contains `MCP-Wiederherstellung`. For a second copy, click **Zweite Sicherung** and choose a different prepared folder, for example in iCloud Drive. Use the × beside that folder to return to local-only backups.
 2. Click **Backup starten**. Unlock the encrypted Apple Mail image with its password and approve any Keychain prompts.
@@ -38,6 +40,12 @@ If Codex Monitor is installed in your home folder’s Applications directory, th
 On a new Mac, transfer your backup folders separately and select their new locations in the app. You can open an existing Codex ZIP without setting the backup destinations. The release contains the app and its helper scripts. Your archives, Mail credentials and local settings stay with you. A full restore on a new Mac has yet to be tested end to end.
 
 The **Darstellung** menu offers System, Glass, Elfenbein (Ivory), and Herbst (Autumn). Liquid Glass controls require macOS 26 or later. On macOS 27, the native glass buttons respond to mouse interaction.
+
+## Back up and restore local Codex chats
+
+On the **Chats** tab, choose **Chats sichern …** to select a local chat. Use **Sammelsicherung** to back up all active chats or all archived chats at once. Each backup keeps the original session file, which can include private conversation data. **Markdown-Lesekopie mitsichern** adds a readable copy.
+
+Choose **Chat wiederherstellen …** and select an individual chat’s backup folder or its `.jsonl` or `.jsonl.zst` session file. The app restores the session locally and opens it in Codex if available. A session with the same ID is kept as it is.
 
 ## License
 

@@ -6,9 +6,11 @@ Codex Restore ist eine macOS-App zum Sichern und Wiederherstellen einer vorhande
 
 ## Installation
 
-Lade die DMG unter [Releases](https://github.com/Schrotty74/codex-restore/releases) herunter, öffne sie und ziehe **Codex Restore** auf die Verknüpfung **Applications**. Das ZIP enthält dieselbe App. Version 1.1 läuft auf Macs mit Apple Silicon und macOS 14 oder neuer. Sicherung und Codex-Wiederherstellung benötigen Python 3.10 oder neuer. Die App ist ad hoc signiert. Da sie nicht notarisiert ist, kann macOS beim ersten Start eine Freigabe unter **Systemeinstellungen → Datenschutz & Sicherheit** verlangen.
+Lade die DMG unter [Releases](https://github.com/Schrotty74/codex-restore/releases) herunter, öffne sie und ziehe **Codex Restore** auf die Verknüpfung **Applications**. Das ZIP enthält dieselbe App. Version 1.2 läuft auf Macs mit Apple Silicon und macOS 14 oder neuer. Codex- und MCP-Sicherungen sowie die Wiederherstellung aus einem Codex-ZIP benötigen Python 3.10 oder neuer. Die App ist ad hoc signiert. Da sie nicht notarisiert ist, kann macOS beim ersten Start eine Freigabe unter **Systemeinstellungen → Datenschutz & Sicherheit** verlangen.
 
 ## Sicherung erstellen
+
+Öffne für die Sicherung deiner Einrichtung den Reiter **Codex & MCPs**.
 
 1. Wähle unter **Lokale Sicherung** den vorhandenen Ordner, der `MCP-Wiederherstellung` enthält. Wenn du eine Kopie möchtest, wähle unter **Zweite Sicherung** einen anderen vorbereiteten Ordner, etwa in iCloud Drive. Mit dem × neben diesem Ordner wechselst du zurück zur rein lokalen Sicherung.
 2. Klicke auf **Backup starten**, gib das Passwort des verschlüsselten Mail-Images ein und bestätige die nötigen Schlüsselbundabfragen.
@@ -36,6 +38,12 @@ Wenn Codex Monitor im Programmeordner deines Benutzerordners installiert ist, si
 Auf einem neuen Mac überträgst du deine Sicherungsordner separat und wählst ihre neuen Orte in der App aus. Ein vorhandenes Codex-ZIP kannst du auch ohne eingerichtete Sicherungsziele öffnen. Das Release enthält die App und ihre Skripte. Archive, Mail-Zugangsdaten und lokale Einstellungen bleiben bei dir. Eine vollständige Wiederherstellung auf einem neuen Mac wurde bisher nicht durchgängig getestet.
 
 Im Menü **Darstellung** stehen System, Glass, Elfenbein und Herbst zur Auswahl. Bedienelemente mit Liquid Glass setzen macOS 26 oder neuer voraus. Ab macOS 27 reagieren die nativen Glasbuttons auf Mausbewegungen.
+
+## Lokale Codex-Chats sichern und wiederherstellen
+
+Unter **Chats → Chats sichern …** kannst du einen lokalen Chat auswählen. Über **Sammelsicherung** sicherst du alle aktiven oder alle archivierten Chats auf einmal. Die Sicherung enthält die Original-Sitzungsdatei mit dem Gesprächsverlauf. Mit **Markdown-Lesekopie mitsichern** legst du zusätzlich eine lesbare Datei ab.
+
+Wähle unter **Chat wiederherstellen …** den Sicherungsordner eines einzelnen Chats oder seine Sitzungsdatei (`.jsonl` oder `.jsonl.zst`). Codex Restore stellt die Sitzung lokal wieder her und öffnet sie in Codex, wenn es verfügbar ist. Eine vorhandene Sitzung mit derselben ID bleibt erhalten.
 
 ## Lizenz
 
