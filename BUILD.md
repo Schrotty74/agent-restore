@@ -1,6 +1,6 @@
 # Build Codex Restore
 
-Use an Apple silicon Mac with Xcode or compatible command-line developer tools. The SDK must support SwiftUI Liquid Glass and the asset compiler must support Icon Composer files. The release build was produced with the macOS 27.2 SDK. The app has a macOS 14 deployment target. The build also uses Python 3 for temporary directory cleanup.
+Use an Apple silicon Mac with Xcode or compatible command-line developer tools. The SDK must support SwiftUI Liquid Glass, and the asset compiler must support Icon Composer files. Version 1.2 was built with the macOS 27.3 SDK and targets macOS 14 or later. The build script uses Python 3 to clean up temporary files.
 
 From any checkout location, run:
 
@@ -8,7 +8,9 @@ From any checkout location, run:
 ./Scripts/build-release.sh
 ```
 
-The build creates the signed app, ZIP, DMG and SHA-256 checksums under `build/`. The scripts and icon are packaged in the app. The signing step uses an ad hoc signature, so it requires no signing account or certificate.
+The build creates the ad hoc-signed app, ZIP, DMG, and SHA-256 checksum file under `build/`. Run `./Scripts/build-release.sh --app-only` to build the signed app without packaging the ZIP and DMG.
+
+To read compressed Codex sessions, the build links a Zstandard decoder into the app. The script downloads the pinned Zstandard source archive when it is missing from `build/dependencies/`, verifies its SHA-256 checksum, and bundles its license with the app.
 
 ## Existing backup layout
 

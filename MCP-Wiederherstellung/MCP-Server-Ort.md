@@ -14,6 +14,4 @@ Wenn der Ordner auf einem externen Laufwerk liegt, muss dieses bei der Nutzung v
 
 Ein Wiederherstellungsskript doppelklicken und beim ersten Mal den gemeinsamen MCP-Server-Ordner auswählen. Die weiteren Skripte verwenden anschließend denselben Ort. Bestehende MCP-Registrierungen bleiben bei der Wiederherstellung unverändert; falls nötig, den alten Eintrag in Codex auf den zentralen Starthelfer umstellen. Zugangsdaten und macOS-Berechtigungen werden gesondert behandelt, wie in den jeweiligen Anleitungen beschrieben.
 
-Die jüngsten Sicherungen wurden nach der Umstellung erstellt und an beiden Orten verglichen. Eine vollständige Wiederherstellung auf einem neuen Mac wurde noch nicht durchgeführt.
-
-Das öffentliche Mail-MCP-Repository bleibt unabhängig vom persönlichen MCP-Ordner. Dort wurde die verdeckte Passwortübergabe für die Wiederherstellung korrigiert.
+Eine vollständige Wiederherstellung auf einem neuen Mac steht noch aus.
