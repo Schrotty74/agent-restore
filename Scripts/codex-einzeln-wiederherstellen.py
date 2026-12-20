@@ -32,7 +32,35 @@ CLAUDE_DESKTOP_SKILLS_PLUGIN = 'Library/Application Support/Claude/local-agent-m
 LEGACY_MONITOR_PLIST = 'Library/LaunchAgents/com.kevinke.codex-monitor.plist'
 MONITOR_APP = 'Applications/Codex Monitor.app'
 XCODE_SKILLS = 'Library/Developer/Xcode/CodingAssistant/codex/skills'
+XCODE_SKILL_DIRS = (
+    'Library/Developer/Xcode/CodingAssistant/codex/skills',
+    'Library/Developer/Xcode/CodingAssistant/claude/skills',
+    'Library/Developer/Xcode/CodingAssistant/gemini/.gemini/skills',
+)
 XCODE_LINKS_FILE = 'xcode-skill-links.json'
+
+
+def _is_valid_xcode_target(provider, name, target):
+    if not isinstance(target, str) or not target:
+        return False
+    path = PurePosixPath(target)
+    if path.is_absolute() or '..' in path.parts or path.name != name:
+        return False
+    parts = path.parts
+    if provider == 'codex':
+        return parts == ('.codex', 'skills', name)
+    if provider == 'antigravity':
+        if parts == ('.gemini', 'config', 'skills', name):
+            return True
+        return (
+            len(parts) == 6
+            and parts[:3] == ('.gemini', 'config', 'plugins')
+            and not parts[3].startswith('.')
+            and parts[4:] == ('skills', name)
+        )
+    if provider == 'claude':
+        return parts == ('.claude', 'skills', name)
+    return False
 
 
 def read_xcode_links(z):
@@ -40,28 +68,56 @@ def read_xcode_links(z):
         item = z.getinfo(ROOT + XCODE_LINKS_FILE)
     except KeyError:
         return []
-    if item.file_size > 256 or stat.S_ISLNK(item.external_attr >> 16):
+    if item.file_size > 2048 or stat.S_ISLNK(item.external_attr >> 16):
         raise ValueError('Die Liste der Xcode-Verknüpfungen ist ungültig.')
-    links = json.loads(z.read(item))
-    if (not isinstance(links, list) or len(links) > 2
-            or any(name not in ('humanizer', 'humanizer-de') for name in links)
-            or len(links) != len(set(links))):
+    raw_links = json.loads(z.read(item))
+    if not isinstance(raw_links, list) or len(raw_links) > len(XCODE_SKILL_DIRS) * 2:
         raise ValueError('Die Liste der Xcode-Verknüpfungen ist ungültig.')
-    return links
+    normalized = []
+    seen = set()
+    for entry in raw_links:
+        if isinstance(entry, str):
+            if PROVIDER != 'codex' or entry not in ('humanizer', 'humanizer-de'):
+                raise ValueError('Die Liste der Xcode-Verknüpfungen ist ungültig.')
+            item_obj = {
+                'name': entry,
+                'xcodeDir': XCODE_SKILLS,
+                'target': f'.codex/skills/{entry}',
+            }
+        elif isinstance(entry, dict):
+            name = entry.get('name')
+            xcode_dir = entry.get('xcodeDir')
+            target = entry.get('target')
+            if (
+                name not in ('humanizer', 'humanizer-de')
+                or xcode_dir not in XCODE_SKILL_DIRS
+                or not _is_valid_xcode_target(PROVIDER, name, target)
+            ):
+                raise ValueError('Die Liste der Xcode-Verknüpfungen ist ungültig.')
+            item_obj = {'name': name, 'xcodeDir': xcode_dir, 'target': target}
+        else:
+            raise ValueError('Die Liste der Xcode-Verknüpfungen ist ungültig.')
+        key = (item_obj['xcodeDir'], item_obj['name'])
+        if key in seen:
+            raise ValueError('Die Liste der Xcode-Verknüpfungen ist ungültig.')
+        seen.add(key)
+        normalized.append(item_obj)
+    return normalized
 
 
 def restore_xcode_links(links, completed):
     if not links:
         return
     home = Path.home().resolve()
-    directory = home / XCODE_SKILLS
-    if not directory.resolve().is_relative_to(home):
-        raise ValueError('Der Xcode-Skill-Ordner liegt außerhalb des Benutzerordners.')
-    directory.mkdir(parents=True, exist_ok=True)
-    for name in links:
-        target = home / '.codex/skills' / name
+    for entry in links:
+        name = entry['name']
+        directory = (home / entry['xcodeDir']).resolve()
+        target = (home / entry['target']).resolve()
+        if not directory.is_relative_to(home) or not target.is_relative_to(home):
+            raise ValueError('Der Xcode-Skill-Ordner oder das Ziel liegt außerhalb des Benutzerordners.')
         if not (target / 'SKILL.md').is_file():
             raise ValueError(f'Der Xcode-Verknüpfung fehlt der wiederhergestellte Skill {name}.')
+        directory.mkdir(parents=True, exist_ok=True)
         link = directory / name
         if link.is_symlink() and link.is_dir() and link.samefile(target):
             continue
@@ -280,9 +336,8 @@ def restore(z, selection, allow_group=False):
   return {'destination':str(dest),'previous':str(previous) if previous else None}
 def restore_all(z, include_monitor=True):
  names=z.namelist()
- links=[]
+ links=read_xcode_links(z)
  if PROVIDER == 'codex':
-  links=read_xcode_links(z)
   selections=['.codex/skills','.codex/plugins']+list(FILES)
   for selection in selections:
    if not _has_entry(names, selection):

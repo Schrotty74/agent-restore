@@ -69,6 +69,11 @@ PROVIDER_SPECS = {
 ALL_PROVIDERS = ('codex', 'antigravity', 'claude')
 MONITOR_APP = 'Applications/Codex Monitor.app'
 XCODE_SKILLS = 'Library/Developer/Xcode/CodingAssistant/codex/skills'
+XCODE_SKILL_DIRS = (
+    'Library/Developer/Xcode/CodingAssistant/codex/skills',
+    'Library/Developer/Xcode/CodingAssistant/claude/skills',
+    'Library/Developer/Xcode/CodingAssistant/gemini/.gemini/skills',
+)
 XCODE_LINKS_FILE = 'xcode-skill-links.json'
 APPS = ['PhotoCraft', 'WordCraft', 'PixelmatorPro']
 ZIP_RE = re.compile(r'^codex sicherung(?: (\d{4}-\d{2}-\d{2} \d{2}-\d{2}(?:-\d{2})?))?\.zip$')
@@ -178,14 +183,46 @@ def build_mail(old_image, dest, server_root, password, mail_data, entries):
             fail('Das Mail-Backup ist noch eingebunden; der temporäre Ordner muss erhalten bleiben.')
 
 
-def xcode_humanizer_links():
-    links = []
-    for name in ('humanizer', 'humanizer-de'):
-        link = USER_HOME / XCODE_SKILLS / name
-        skill = USER_HOME / '.codex/skills' / name
-        if link.is_symlink() and link.is_dir() and (skill / 'SKILL.md').is_file() and link.samefile(skill):
-            links.append(name)
-    return links
+def provider_skill_candidates(provider, name):
+    if provider == 'codex':
+        return [USER_HOME / '.codex/skills' / name]
+    if provider == 'antigravity':
+        candidates = [USER_HOME / '.gemini/config/skills' / name]
+        plugins_dir = USER_HOME / '.gemini/config/plugins'
+        if plugins_dir.is_dir():
+            for plugin in sorted(plugins_dir.iterdir()):
+                if plugin.is_dir() and not plugin.name.startswith('.'):
+                    candidates.append(plugin / 'skills' / name)
+        return candidates
+    if provider == 'claude':
+        return [USER_HOME / '.claude/skills' / name]
+    return []
+
+
+def xcode_humanizer_links(provider='codex'):
+    found = []
+    for xcode_dir in XCODE_SKILL_DIRS:
+        for name in ('humanizer', 'humanizer-de'):
+            link = USER_HOME / xcode_dir / name
+            if not (link.is_symlink() and link.is_dir()):
+                continue
+            for skill in provider_skill_candidates(provider, name):
+                if (skill / 'SKILL.md').is_file() and link.samefile(skill):
+                    found.append({
+                        'name': name,
+                        'xcodeDir': xcode_dir,
+                        'target': skill.relative_to(USER_HOME).as_posix(),
+                    })
+                    break
+    if (
+        provider == 'codex'
+        and all(
+            entry['xcodeDir'] == XCODE_SKILLS and entry['target'] == f".codex/skills/{entry['name']}"
+            for entry in found
+        )
+    ):
+        return [entry['name'] for entry in found]
+    return found
 
 
 def build_codex(stage, name, old_zip):
@@ -235,7 +272,7 @@ def provider_has_local_data(provider):
     return any((USER_HOME / rel).exists() for rel in spec['items'])
 
 
-def build_provider_zip(stage, filename, root_name, items):
+def build_provider_zip(stage, filename, root_name, items, provider=None):
     ignore = shutil.ignore_patterns('.DS_Store', 'node_modules', '__pycache__')
     copied = []
     with tempfile.TemporaryDirectory(prefix='ki-sicherung-') as temp:
@@ -254,6 +291,10 @@ def build_provider_zip(stage, filename, root_name, items):
             copied.append(item)
         if not copied:
             fail(f'Keine vorhandenen Konfigurationsdateien für „{root_name}“ gefunden.')
+        if provider:
+            links = xcode_humanizer_links(provider)
+            if links:
+                (folder / XCODE_LINKS_FILE).write_text(json.dumps(links), encoding='utf-8')
         output = stage / filename
         run(['/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(folder), str(output)])
     with zipfile.ZipFile(output) as archive:
@@ -470,7 +511,7 @@ def main(check_only=False):
             if provider in PROVIDER_SPECS:
                 spec = PROVIDER_SPECS[provider]
                 print(f'Erstelle {spec["label"]}-Konfigurationssicherung.', flush=True)
-                build_provider_zip(stages[0], provider_zipnames[provider], spec['root'], spec['items'])
+                build_provider_zip(stages[0], provider_zipnames[provider], spec['root'], spec['items'], provider=provider)
         if include_mcps:
             print('Erstelle verschlüsselte Mail-Sicherung.', flush=True)
             build_mail(mail_images[0], stages[0] / imagename, server_root, password, mail_data, entries)
