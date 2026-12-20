@@ -5,15 +5,26 @@ struct CodexChatRestoreView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("localBackupFolder") private var localBackupFolder = ""
     @State private var restoring = false
-    @State private var restored: CodexChatStore.RestoredChat?
+    @State private var restored: RestoredAIChat?
     @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Wähle den Sicherungsordner eines einzelnen Chats oder seine Sitzungsdatei.")
+            Text("Wähle den Sicherungsordner eines einzelnen Chats oder seine Sitzungsdatei (Codex, Antigravity oder Claude).")
             if let restored {
-                Label(restored.alreadyPresent ? "Der Chat ist bereits vorhanden." : "Der Chat wurde wiederhergestellt.",
-                      systemImage: "checkmark.circle")
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(
+                        restored.alreadyPresent
+                            ? "Der \(restored.provider.displayName)-Chat ist bereits vorhanden."
+                            : "Der \(restored.provider.displayName)-Chat wurde wiederhergestellt.",
+                        systemImage: "checkmark.circle"
+                    )
+                    if let note = restored.note, !note.isEmpty {
+                        Text(note)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             if let error {
                 Text(error)
@@ -28,7 +39,7 @@ struct CodexChatRestoreView: View {
                 Button("Schließen") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(restoring)
-                if let restored {
+                if let restored, restored.provider == .codex {
                     Button("In Codex öffnen") { openInCodex(restored) }
                 }
                 Button("Sicherung auswählen …", action: selectBackup)
@@ -42,7 +53,7 @@ struct CodexChatRestoreView: View {
 
     private func selectBackup() {
         let panel = NSOpenPanel()
-        panel.title = "Codex-Chat zur Wiederherstellung auswählen"
+        panel.title = "Chat zur Wiederherstellung auswählen"
         panel.prompt = "Wiederherstellen"
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
@@ -57,17 +68,19 @@ struct CodexChatRestoreView: View {
             defer { restoring = false }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try CodexChatStore.restore(from: source)
+                    try AIChatStore.restore(from: source)
                 }.value
                 restored = result
-                openInCodex(result)
+                if result.provider == .codex {
+                    openInCodex(result)
+                }
             } catch {
                 self.error = "Der Chat konnte nicht wiederhergestellt werden. \(error.localizedDescription)"
             }
         }
     }
 
-    private func openInCodex(_ chat: CodexChatStore.RestoredChat) {
+    private func openInCodex(_ chat: RestoredAIChat) {
         error = nil
         guard let link = URL(string: "codex://threads/\(chat.id)"), NSWorkspace.shared.open(link) else {
             error = "Der Link zum Chat konnte nicht in Codex geöffnet werden."

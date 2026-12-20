@@ -1,9 +1,34 @@
 #!/usr/bin/env python3
-"""List and selectively restore items from a Codex configuration ZIP."""
+"""List and selectively restore items from a Codex, Antigravity, or Claude configuration ZIP."""
 import datetime, json, os, shutil, stat, subprocess, sys, tempfile, zipfile
 from pathlib import Path, PurePosixPath
 ROOT = 'codex sicherung/'
+PROVIDER = 'codex'
 FILES = {'.codex/AGENTS.md': 'AGENTS.md', '.codex/config.toml': 'config.toml', '.codex/hooks.json': 'hooks.json', '.agents/.skill-lock.json': 'Skill-Sperrdatei'}
+ANTIGRAVITY_FILES = {
+    '.gemini/GEMINI.md': 'GEMINI.md',
+    '.gemini/config/config.json': 'config.json',
+    '.gemini/config/mcp_config.json': 'mcp_config.json',
+    '.gemini/config/hooks.json': 'hooks.json',
+    '.gemini/config/skills.json': 'skills.json',
+    '.gemini/config/plugins.json': 'plugins.json',
+    '.gemini/config/rules': 'Regeln',
+    '.gemini/config/projects': 'Projekte',
+    '.gemini/config/sidecars': 'Sidecars',
+}
+CLAUDE_FILES = {
+    'Library/Application Support/Claude/claude_desktop_config.json': 'Claude Desktop MCP & Config',
+    'Library/Application Support/Claude/config.json': 'Claude Desktop Einstellungen',
+    'Library/Application Support/Claude/plugin-list': 'Claude Desktop Plugins',
+    '.claude/CLAUDE.md': 'CLAUDE.md',
+    '.claude/settings.json': 'settings.json',
+    '.claude/settings.local.json': 'settings.local.json',
+    '.claude.json': '.claude.json',
+    '.claude/hooks': 'Hooks',
+    '.claude/agents': 'Agents',
+    '.claude/commands': 'Commands',
+}
+CLAUDE_DESKTOP_SKILLS_PLUGIN = 'Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin'
 LEGACY_MONITOR_PLIST = 'Library/LaunchAgents/com.kevinke.codex-monitor.plist'
 MONITOR_APP = 'Applications/Codex Monitor.app'
 XCODE_SKILLS = 'Library/Developer/Xcode/CodingAssistant/codex/skills'
@@ -94,44 +119,132 @@ def replace_item(stage, dest):
     return previous
 
 
+def _has_entry(names, selection):
+ archive_root = ROOT + selection
+ return any(n.rstrip('/') == archive_root or n.startswith(archive_root + '/') for n in names)
+
+
+def _detect_archive(names):
+ candidates = []
+ for prefix in ('codex sicherung/', ''):
+  if any(n.startswith(prefix + '.codex/') for n in names):
+   candidates.append(('codex', prefix))
+ for prefix in ('antigravity sicherung/', ''):
+  if any(n == prefix + '.gemini/GEMINI.md' or n.startswith(prefix + '.gemini/') for n in names):
+   candidates.append(('antigravity', prefix))
+ for prefix in ('claude sicherung/', ''):
+  if any(
+   n == prefix + '.claude.json'
+   or n.startswith(prefix + '.claude/')
+   or n.startswith(prefix + 'Library/Application Support/Claude/')
+   for n in names
+  ):
+   candidates.append(('claude', prefix))
+ if len(candidates) != 1:
+  raise ValueError('Das ZIP enthält keine eindeutig erkennbare Codex-, Antigravity- oder Claude-Sicherung.')
+ return candidates[0]
+
+
 def available(z):
  names = z.namelist(); result = []
- display_names = {}
- for info in z.infolist():
-  n=info.filename
-  if not n.startswith(ROOT+'.codex/plugins/cache/') or not n.endswith('/.codex-plugin/plugin.json') or info.file_size > 100000:continue
-  parts=PurePosixPath(n[len(ROOT):]).parts
-  if len(parts)<7:continue
-  try:
-   manifest=json.loads(z.read(info));title=manifest.get('interface',{}).get('displayName')
-   if isinstance(title,str) and title.strip() and len(title)<=100 and title.isprintable():
-    display_names.setdefault((parts[3],parts[4]),set()).add(title.strip())
-  except (ValueError,KeyError,TypeError):continue
- for p, label in FILES.items():
-  if ROOT+p in names: result.append({'id':p,'label':label})
- if ROOT+LEGACY_MONITOR_PLIST in names:
-  result.append({'id':LEGACY_MONITOR_PLIST,'label':'Codex Monitor – alte Startkonfiguration'})
- if ROOT+MONITOR_APP+'/Contents/Info.plist' in names:
-  result.append({'id':MONITOR_APP,'label':'Codex Monitor – Hintergrund-App'})
- for n in names:
-  if not n.startswith(ROOT):continue
-  p=PurePosixPath(n[len(ROOT):])
-  if len(p.parts)>=3 and p.parts[:2]==('.codex','skills'):
-   name=p.parts[2]
-   if not name.startswith('.') and len(p.parts)>=4: result.append({'id':'.codex/skills/'+name,'label':'Skill: '+name})
-  if len(p.parts)>=6 and p.parts[:3]==('.codex','plugins','cache'):
-   source, name = p.parts[3:5]
-   if not source.startswith('.') and not name.startswith('.'):
-    titles=display_names.get((source,name),set())
-    title=next(iter(titles)) if len(titles)==1 else ('Unbekanntes Plugin: '+name if name.startswith('app-') else name)
-    result.append({'id':'.codex/plugins/cache/'+source+'/'+name,'label':'Plugin: '+title})
+ if PROVIDER == 'codex':
+  display_names = {}
+  for info in z.infolist():
+   n=info.filename
+   if not n.startswith(ROOT+'.codex/plugins/cache/') or not n.endswith('/.codex-plugin/plugin.json') or info.file_size > 100000:continue
+   parts=PurePosixPath(n[len(ROOT):]).parts
+   if len(parts)<7:continue
+   try:
+    manifest=json.loads(z.read(info));title=manifest.get('interface',{}).get('displayName')
+    if isinstance(title,str) and title.strip() and len(title)<=100 and title.isprintable():
+     display_names.setdefault((parts[3],parts[4]),set()).add(title.strip())
+   except (ValueError,KeyError,TypeError):continue
+  for p, label in FILES.items():
+   if _has_entry(names, p): result.append({'id':p,'label':label,'provider':'codex','category':'files'})
+  if ROOT+LEGACY_MONITOR_PLIST in names:
+   result.append({'id':LEGACY_MONITOR_PLIST,'label':'Codex Monitor – alte Startkonfiguration','provider':'codex','category':'files'})
+  if ROOT+MONITOR_APP+'/Contents/Info.plist' in names:
+   result.append({'id':MONITOR_APP,'label':'Codex Monitor – Hintergrund-App','provider':'codex','category':'monitor'})
+  for n in names:
+   if not n.startswith(ROOT):continue
+   p=PurePosixPath(n[len(ROOT):])
+   if len(p.parts)>=3 and p.parts[:2]==('.codex','skills'):
+    name=p.parts[2]
+    if not name.startswith('.') and len(p.parts)>=4: result.append({'id':'.codex/skills/'+name,'label':'Skill: '+name,'provider':'codex','category':'skills'})
+   if len(p.parts)>=6 and p.parts[:3]==('.codex','plugins','cache'):
+    source, name = p.parts[3:5]
+    if not source.startswith('.') and not name.startswith('.'):
+     titles=display_names.get((source,name),set())
+     title=next(iter(titles)) if len(titles)==1 else ('Unbekanntes Plugin: '+name if name.startswith('app-') else name)
+     result.append({'id':'.codex/plugins/cache/'+source+'/'+name,'label':'Plugin: '+title,'provider':'codex','category':'plugins'})
+ elif PROVIDER == 'antigravity':
+  for p, label in ANTIGRAVITY_FILES.items():
+   if _has_entry(names, p): result.append({'id':p,'label':label,'provider':'antigravity','category':'files'})
+  plugin_titles = {}
+  for info in z.infolist():
+   n = info.filename
+   if not n.startswith(ROOT + '.gemini/config/plugins/') or not n.endswith('/plugin.json') or info.file_size > 100000:
+    continue
+   parts = PurePosixPath(n[len(ROOT):]).parts
+   if len(parts) == 5:
+    try:
+     manifest = json.loads(z.read(info))
+     title = manifest.get('displayName') or manifest.get('name')
+     if isinstance(title, str) and title.strip() and len(title) <= 100 and title.isprintable():
+      plugin_titles[parts[3]] = title.strip()
+    except (ValueError, KeyError, TypeError):
+     continue
+  for n in names:
+   if not n.startswith(ROOT): continue
+   p = PurePosixPath(n[len(ROOT):])
+   if len(p.parts) >= 4 and p.parts[:3] == ('.gemini', 'config', 'skills'):
+    name = p.parts[3]
+    if not name.startswith('.') and len(p.parts) >= 5:
+     result.append({'id':'.gemini/config/skills/'+name,'label':'Skill: '+name,'provider':'antigravity','category':'skills'})
+   if len(p.parts) >= 4 and p.parts[:3] == ('.gemini', 'config', 'plugins'):
+    name = p.parts[3]
+    if not name.startswith('.'):
+     title = plugin_titles.get(name, name)
+     result.append({'id':'.gemini/config/plugins/'+name,'label':'Plugin: '+title,'provider':'antigravity','category':'plugins'})
+   if len(p.parts) >= 7 and p.parts[:3] == ('.gemini', 'config', 'plugins') and p.parts[4] == 'skills':
+    plugin_name, skill_name = p.parts[3], p.parts[5]
+    if not plugin_name.startswith('.') and not skill_name.startswith('.'):
+     plugin_title = plugin_titles.get(plugin_name, plugin_name)
+     result.append({
+      'id': f'.gemini/config/plugins/{plugin_name}/skills/{skill_name}',
+      'label': f'Skill: {skill_name} ({plugin_title})',
+      'provider': 'antigravity',
+      'category': 'skills',
+     })
+ elif PROVIDER == 'claude':
+  for p, label in CLAUDE_FILES.items():
+   if _has_entry(names, p): result.append({'id':p,'label':label,'provider':'claude','category':'files'})
+  if _has_entry(names, CLAUDE_DESKTOP_SKILLS_PLUGIN):
+   result.append({'id':CLAUDE_DESKTOP_SKILLS_PLUGIN,'label':'Desktop Skills-Plugin','provider':'claude','category':'skills'})
+  for n in names:
+   if not n.startswith(ROOT): continue
+   p = PurePosixPath(n[len(ROOT):])
+   if len(p.parts) >= 3 and p.parts[:2] == ('.claude', 'skills'):
+    name = p.parts[2]
+    if not name.startswith('.') and len(p.parts) >= 4:
+     result.append({'id':'.claude/skills/'+name,'label':'Skill: '+name,'provider':'claude','category':'skills'})
+   if len(p.parts) >= 3 and p.parts[:2] == ('.claude', 'plugins'):
+    name = p.parts[2]
+    if not name.startswith('.'):
+     result.append({'id':'.claude/plugins/'+name,'label':'Plugin: '+name,'provider':'claude','category':'plugins'})
  seen=set();out=[]
  for item in result:
   if item['id'] not in seen:seen.add(item['id']);out.append(item)
  return sorted(out,key=lambda x:x['label'].casefold())
 def restore(z, selection, allow_group=False):
  allowed={i['id'] for i in available(z)}
- if allow_group:allowed.update({'.codex/skills','.codex/plugins'})
+ if allow_group:
+  if PROVIDER == 'codex':
+   allowed.update({'.codex/skills','.codex/plugins'})
+  elif PROVIDER == 'antigravity':
+   allowed.update({'.gemini/config/skills','.gemini/config/plugins'})
+  elif PROVIDER == 'claude':
+   allowed.update({'.claude/skills','.claude/plugins',CLAUDE_DESKTOP_SKILLS_PLUGIN})
  if selection not in allowed:raise ValueError('Dieser Bestandteil ist im Backup nicht verfügbar.')
  if selection == MONITOR_APP:
   return install_monitor()
@@ -166,18 +279,33 @@ def restore(z, selection, allow_group=False):
   previous=replace_item(stage,dest)
   return {'destination':str(dest),'previous':str(previous) if previous else None}
 def restore_all(z, include_monitor=True):
- links=read_xcode_links(z)
- selections=['.codex/skills','.codex/plugins']+list(FILES)
  names=z.namelist()
- for selection in selections:
-  if not any(n.rstrip('/')==ROOT+selection or n.startswith(ROOT+selection+'/') for n in names):
-   raise ValueError('Das Backup ist unvollständig: '+selection)
- if include_monitor and ROOT+MONITOR_APP+'/Contents/Info.plist' in names:
-  selections.append(MONITOR_APP)
+ links=[]
+ if PROVIDER == 'codex':
+  links=read_xcode_links(z)
+  selections=['.codex/skills','.codex/plugins']+list(FILES)
+  for selection in selections:
+   if not _has_entry(names, selection):
+    raise ValueError('Das Backup ist unvollständig: '+selection)
+  if include_monitor and ROOT+MONITOR_APP+'/Contents/Info.plist' in names:
+   selections.append(MONITOR_APP)
+ elif PROVIDER == 'antigravity':
+  possible = list(ANTIGRAVITY_FILES) + ['.gemini/config/skills', '.gemini/config/plugins']
+  selections = [s for s in possible if _has_entry(names, s)]
+  if not selections:
+   raise ValueError('Das Antigravity-Backup enthält keine wiederherstellbaren Bestandteile.')
+ elif PROVIDER == 'claude':
+  possible = list(CLAUDE_FILES) + ['.claude/skills', '.claude/plugins', CLAUDE_DESKTOP_SKILLS_PLUGIN]
+  selections = [s for s in possible if _has_entry(names, s)]
+  if not selections:
+   raise ValueError('Das Claude-Backup enthält keine wiederherstellbaren Bestandteile.')
+ else:
+  raise ValueError('Unbekannter Sicherungstyp.')
  completed=[]
  try:
   for selection in selections:completed.append(restore(z,selection,allow_group=True))
-  restore_xcode_links(links, completed)
+  if links:
+   restore_xcode_links(links, completed)
  except Exception as exc:
   errors=[]
   for result in reversed(completed):
@@ -195,7 +323,7 @@ def restore_all(z, include_monitor=True):
   result['monitorMessage']=register_monitor(completed[len(selections)-1]['destination'])
  return result
 def main():
- global ROOT
+ global ROOT, PROVIDER
  if sys.argv[1:] == ['install-monitor']:
   result=install_monitor()
   result['monitorMessage']=register_monitor(result['destination'])
@@ -204,9 +332,7 @@ def main():
  if len(sys.argv)<3:raise ValueError('Aufruf unvollständig.')
  with zipfile.ZipFile(sys.argv[2]) as z:
   names=z.namelist()
-  candidates=[prefix for prefix in ('codex sicherung/','') if any(n.startswith(prefix+'.codex/') for n in names)]
-  if len(candidates)!=1:raise ValueError('Das ZIP enthält keine eindeutig erkennbare Codex-Sicherung.')
-  ROOT=candidates[0]
+  PROVIDER, ROOT = _detect_archive(names)
   if sys.argv[1]=='list' and len(sys.argv)==3:
    result=available(z)
    if not result:raise ValueError('Keine wiederherstellbaren Bestandteile im Backup gefunden.')

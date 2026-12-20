@@ -3,9 +3,20 @@ set -u
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 cd "$(dirname "$0")" || exit 1
 
-backup_script='Codex Restore.app/Contents/Resources/Scripts/alle-codex-mcp-backups.py'
+backup_script=''
 if [ -f '../Sources/Info.plist' ]; then
     backup_script='./alle-codex-mcp-backups.py'
+elif [ -f 'Agent Restore.app/Contents/Resources/Scripts/alle-codex-mcp-backups.py' ]; then
+    backup_script='Agent Restore.app/Contents/Resources/Scripts/alle-codex-mcp-backups.py'
+elif [ -f '/Applications/Agent Restore.app/Contents/Resources/Scripts/alle-codex-mcp-backups.py' ]; then
+    backup_script='/Applications/Agent Restore.app/Contents/Resources/Scripts/alle-codex-mcp-backups.py'
+elif [ -f 'Codex Restore.app/Contents/Resources/Scripts/alle-codex-mcp-backups.py' ]; then
+    backup_script='Codex Restore.app/Contents/Resources/Scripts/alle-codex-mcp-backups.py'
+fi
+if [ -z "$backup_script" ]; then
+    printf '%s\n' 'Das Sicherungsskript wurde nicht gefunden. Lege den Starter neben Agent Restore.app oder installiere Agent Restore in /Applications.' >&2
+    if [ -t 0 ]; then read -r -p 'Enter zum Schließen.' _; fi
+    exit 1
 fi
 
 domain=io.github.schrotty74.codexrestore
@@ -17,7 +28,7 @@ else
     second_folder=$(/usr/bin/defaults read "$domain" secondBackupFolder 2>/dev/null) || second_folder=''
 fi
 if [ -z "$local_folder" ]; then
-    printf '%s\n' 'Wähle zuerst in Codex Restore den lokalen Sicherungsordner aus.' >&2
+    printf '%s\n' 'Wähle zuerst in Agent Restore den lokalen Sicherungsordner aus.' >&2
     if [ -t 0 ]; then read -r -p 'Enter zum Schließen.' _; fi
     exit 1
 fi

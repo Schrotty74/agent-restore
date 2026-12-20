@@ -2,7 +2,7 @@
 set -euo pipefail
 project=$(cd "$(dirname "$0")/.." && pwd)
 output="$project/build"
-app="$output/Codex Restore.app"
+app="$output/Agent Restore.app"
 resources="$app/Contents/Resources"
 version=$(plutil -extract CFBundleShortVersionString raw "$project/Sources/Info.plist")
 stage=$(mktemp -d "${TMPDIR:-/tmp}/codex-restore-dmg.XXXXXXXX")
@@ -37,7 +37,7 @@ install -m 644 "$zstd/LICENSE" "$resources/Zstandard-LICENSE.txt"
 xcrun actool --compile "$resources" --app-icon CodexBackup --platform macosx \
     --minimum-deployment-target 14.0 --output-partial-info-plist "$output/icon-info.plist" \
     "$project/Sources/CodexBackup.icon"
-for script in alle-codex-mcp-backups.py codex-einzeln-wiederherstellen.py; do
+for script in alle-codex-mcp-backups.py codex-einzeln-wiederherstellen.py ai-chat-helper.py; do
     install -m 755 "$project/Scripts/$script" "$resources/Scripts/$script"
 done
 install -m 755 "$project/MCP-Wiederherstellung/MCP-Server-Ort ändern.command" "$resources/Scripts/MCP-Server-Ort ändern.command"
@@ -46,13 +46,13 @@ install -m 644 "$project/Sources/Info.plist" "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 if [ "${1:-}" = --app-only ]; then exit 0; fi
-ditto -c -k --norsrc --noextattr --noqtn --keepParent "$app" "$output/Codex-Restore-$version-macOS-arm64.zip"
+ditto -c -k --norsrc --noextattr --noqtn --keepParent "$app" "$output/Agent-Restore-$version-macOS-arm64.zip"
 mkdir "$stage/dmg"
 ditto --norsrc --noextattr --noqtn "$app" "$stage/dmg/$(basename "$app")"
 ln -s /Applications "$stage/dmg/Applications"
-hdiutil create -ov -format UDZO -volname "Codex Restore $version" -srcfolder "$stage/dmg" \
-    "$output/Codex-Restore-$version-macOS-arm64.dmg"
+hdiutil create -ov -format UDZO -volname "Agent Restore $version" -srcfolder "$stage/dmg" \
+    "$output/Agent-Restore-$version-macOS-arm64.dmg"
 (
     cd "$output"
-    shasum -a 256 "Codex-Restore-$version-macOS-arm64.zip" "Codex-Restore-$version-macOS-arm64.dmg" > SHA256SUMS.txt
+    shasum -a 256 "Agent-Restore-$version-macOS-arm64.zip" "Agent-Restore-$version-macOS-arm64.dmg" > SHA256SUMS.txt
 )

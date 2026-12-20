@@ -4,27 +4,28 @@ import SwiftUI
 struct CodexChatBackupView: View {
     private enum ChatList {
         case loading
-        case loaded([CodexChat])
+        case loaded([AIChat])
         case failed(String)
     }
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("localBackupFolder") private var localBackupFolder = ""
+    @State private var provider = AIProvider.codex
     @State private var chatList = ChatList.loading
     @State private var refreshID = 0
     @State private var search = ""
-    @State private var selection: CodexChat.ID?
+    @State private var selection: AIChat.ID?
     @State private var includeMarkdown = false
     @State private var saving = false
     @State private var saveError: String?
     @State private var savedFolder: URL?
 
-    private var allChats: [CodexChat] {
+    private var allChats: [AIChat] {
         guard case let .loaded(chats) = chatList else { return [] }
         return chats
     }
 
-    private var filteredChats: [CodexChat] {
+    private var filteredChats: [AIChat] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return allChats }
         return allChats.filter {
@@ -40,19 +41,35 @@ struct CodexChatBackupView: View {
         let active = allChats.filter { !$0.isArchived }
         let archived = allChats.filter(\.isArchived)
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                TextField("Titel oder Projekt suchen", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                Button {
+            VStack(spacing: 10) {
+                Picker("KI-Anbieter", selection: $provider) {
+                    ForEach(AIProvider.allCases) { item in
+                        Text(item.shortName).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .onChange(of: provider) {
                     selection = nil
                     savedFolder = nil
                     saveError = nil
                     refreshID += 1
-                } label: {
-                    Label("Chatliste aktualisieren", systemImage: "arrow.clockwise")
-                        .labelStyle(.iconOnly)
                 }
-                .help("Chatliste aktualisieren")
+
+                HStack(spacing: 8) {
+                    TextField("Titel oder Projekt suchen", text: $search)
+                        .textFieldStyle(.roundedBorder)
+                    Button {
+                        selection = nil
+                        savedFolder = nil
+                        saveError = nil
+                        refreshID += 1
+                    } label: {
+                        Label("Chatliste aktualisieren", systemImage: "arrow.clockwise")
+                            .labelStyle(.iconOnly)
+                    }
+                    .help("Chatliste aktualisieren")
+                }
             }
             .padding(16)
             .disabled(saving)
@@ -90,29 +107,37 @@ struct CodexChatBackupView: View {
                     .disabled(selectedChat == nil || saving)
                 }
                 Menu("Sammelsicherung") {
-                    Button("Alle aktiven Chats sichern …") {
-                        chooseDestination(for: active, group: .active)
+                    if provider == .codex {
+                        Button("Alle aktiven Chats sichern …") {
+                            chooseDestination(for: active, group: .active)
+                        }
+                        .disabled(active.isEmpty)
+                        Button("Alle archivierten Chats sichern …") {
+                            chooseDestination(for: archived, group: .archived)
+                        }
+                        .disabled(archived.isEmpty)
+                    } else {
+                        Button("Alle Chats sichern …") {
+                            chooseDestination(for: allChats, group: .all)
+                        }
+                        .disabled(allChats.isEmpty)
                     }
-                    .disabled(active.isEmpty)
-                    Button("Alle archivierten Chats sichern …") {
-                        chooseDestination(for: archived, group: .archived)
-                    }
-                    .disabled(archived.isEmpty)
                 }
                 .disabled(saving || allChats.isEmpty)
             }
             .padding(16)
         }
-        .frame(minWidth: 560, minHeight: 340)
+        .frame(minWidth: 560, minHeight: 380)
         .onChange(of: selection) {
             savedFolder = nil
             saveError = nil
         }
-        .task(id: refreshID) {
+        .task(id: "\(provider.rawValue)-\(refreshID)") {
+            let currentProvider = provider
             chatList = .loading
             do {
                 let chats = try await Task.detached(priority: .userInitiated) {
-                    try CodexChatStore.list()
+                    try AIChatStore.list(provider: currentProvider)
                 }.value
                 if !Task.isCancelled { chatList = .loaded(chats) }
             } catch {
@@ -122,28 +147,40 @@ struct CodexChatBackupView: View {
     }
 
     @ViewBuilder
-    private func chatListContent(_ chats: [CodexChat]) -> some View {
+    private func chatListContent(_ chats: [AIChat]) -> some View {
         switch chatList {
         case .loading:
-            ProgressView("Lokale Codex-Chats werden geladen …")
+            ProgressView("Lokale \(provider.shortName)-Chats werden geladen …")
         case .failed(let reason):
             ContentUnavailableView("Chatliste konnte nicht geladen werden", systemImage: "exclamationmark.triangle",
                                    description: Text(reason))
         case .loaded(let allChats) where allChats.isEmpty:
-            ContentUnavailableView("Keine lokalen Codex-Chats gefunden", systemImage: "bubble.left")
+            if provider == .claude {
+                ContentUnavailableView("Keine lokalen Claude-Code-Chats gefunden", systemImage: "bubble.left",
+                                       description: Text("Klassische Claude.ai-Chats liegen in der Cloud."))
+            } else {
+                ContentUnavailableView("Keine lokalen \(provider.shortName)-Chats gefunden", systemImage: "bubble.left")
+            }
         case .loaded where chats.isEmpty:
             ContentUnavailableView("Keine passenden Chats", systemImage: "magnifyingglass")
         case .loaded:
-            List(selection: $selection) {
-                chatSection("Aktive Chats", chats.filter { !$0.isArchived })
-                chatSection("Archivierte Chats", chats.filter(\.isArchived))
+            if provider == .codex {
+                List(selection: $selection) {
+                    chatSection("Aktive Chats", chats.filter { !$0.isArchived })
+                    chatSection("Archivierte Chats", chats.filter(\.isArchived))
+                }
+                .disabled(saving)
+            } else {
+                List(selection: $selection) {
+                    chatSection("Chats", chats)
+                }
+                .disabled(saving)
             }
-            .disabled(saving)
         }
     }
 
     @ViewBuilder
-    private func chatSection(_ title: LocalizedStringKey, _ chats: [CodexChat]) -> some View {
+    private func chatSection(_ title: LocalizedStringKey, _ chats: [AIChat]) -> some View {
         if !chats.isEmpty {
             Section(title) {
                 ForEach(chats) { chat in
@@ -170,8 +207,8 @@ struct CodexChatBackupView: View {
         }
     }
 
-    private func chooseDestination(for chats: [CodexChat], group: CodexChatBackup.Group? = nil) {
-        guard let first = chats.first else { return }
+    private func chooseDestination(for chats: [AIChat], group: AIChatStore.BackupGroup? = nil) {
+        guard !chats.isEmpty else { return }
         let panel = NSOpenPanel()
         panel.title = "Ordner für die Chat-Sicherung auswählen"
         panel.prompt = "Hier sichern"
@@ -187,14 +224,18 @@ struct CodexChatBackupView: View {
         saveError = nil
         savedFolder = nil
         let writeMarkdown = includeMarkdown
+        let currentProvider = provider
         Task {
             defer { saving = false }
             do {
                 savedFolder = try await Task.detached(priority: .userInitiated) {
-                    if let group {
-                        return try CodexChatBackup.saveBatch(chats, group: group, to: destination, includeMarkdown: writeMarkdown)
-                    }
-                    return try CodexChatBackup.save(first, to: destination, includeMarkdown: writeMarkdown)
+                    try AIChatStore.backup(
+                        chats: chats,
+                        provider: currentProvider,
+                        to: destination,
+                        includeMarkdown: writeMarkdown,
+                        group: group
+                    )
                 }.value
             } catch {
                 saveError = "Die Sicherung ist fehlgeschlagen. \(error.localizedDescription)"

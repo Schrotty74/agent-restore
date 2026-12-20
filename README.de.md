@@ -1,49 +1,65 @@
-# Codex Restore
+# Agent Restore
 
 [English](README.md) · [Changelog auf Englisch](CHANGELOG.md) · [App aus dem Quellcode bauen](BUILD.md) · [Backup im Terminal starten](BUILD.md#run-a-backup-from-terminal)
 
-Codex Restore ist eine macOS-App zum Sichern und Wiederherstellen einer vorhandenen Codex- und MCP-Einrichtung. Sie sichert in einen lokalen Ordner deiner Wahl und legt auf Wunsch eine zweite Kopie an, stellt Codex-Dateien aus einem ZIP wieder her und öffnet die Wiederherstellungsskripte für vier MCP-Server.
+Agent Restore (früher Codex Restore) ist eine macOS-App zum Sichern und Wiederherstellen lokaler Einrichtungen für **Codex**, **Google Antigravity** und **Claude (Desktop & Claude Code)** sowie für vier gemeinsame MCP-Server. Die App sichert in einen lokalen Ordner deiner Wahl, legt auf Wunsch eine zweite Kopie an, stellt Konfigurations-ZIPs gezielt oder vollständig wieder her und öffnet die Wiederherstellungsskripte der MCP-Server.
+
+Die technische Bundle-ID (`io.github.schrotty74.codexrestore`) bleibt unverändert, damit bestehende Einstellungen und Sicherungsziele erhalten bleiben.
 
 ## Installation
 
-Lade die DMG unter [Releases](https://github.com/Schrotty74/codex-restore/releases) herunter, öffne sie und ziehe **Codex Restore** auf die Verknüpfung **Applications**. Das ZIP enthält dieselbe App. Version 1.2 läuft auf Macs mit Apple Silicon und macOS 14 oder neuer. Codex- und MCP-Sicherungen sowie die Wiederherstellung aus einem Codex-ZIP benötigen Python 3.10 oder neuer. Die App ist ad hoc signiert. Da sie nicht notarisiert ist, kann macOS beim ersten Start eine Freigabe unter **Systemeinstellungen → Datenschutz & Sicherheit** verlangen.
+Lade die DMG unter [Releases](https://github.com/Schrotty74/agent-restore/releases) herunter, öffne sie und ziehe **Agent Restore** auf die Verknüpfung **Applications**. Das ZIP enthält dieselbe App. Die App läuft auf Macs mit Apple Silicon und macOS 14 oder neuer. Die Sicherungs- und Wiederherstellungsskripte benötigen Python 3.10 oder neuer. Da die App ad hoc signiert und nicht notarisiert ist, kann macOS beim ersten Start eine Freigabe unter **Systemeinstellungen → Datenschutz & Sicherheit** verlangen.
 
 ## Sicherung erstellen
 
-Öffne für die Sicherung deiner Einrichtung den Reiter **Codex & MCPs**.
+Öffne für die Sicherung deiner Einrichtung den Reiter **KI & MCPs**.
 
-1. Wähle unter **Lokale Sicherung** den vorhandenen Ordner, der `MCP-Wiederherstellung` enthält. Wenn du eine Kopie möchtest, wähle unter **Zweite Sicherung** einen anderen vorbereiteten Ordner, etwa in iCloud Drive. Mit dem × neben diesem Ordner wechselst du zurück zur rein lokalen Sicherung.
-2. Klicke auf **Backup starten**, gib das Passwort des verschlüsselten Mail-Images ein und bestätige die nötigen Schlüsselbundabfragen.
-3. Den Fortschritt und das Ergebnis siehst du im Hauptfenster. Bei zwei gewählten Ordnern vergleicht das Skript die neuen Kopien per SHA-256, bevor es ältere Sicherungen ablöst. Pro Ziel bleiben die zwei neuesten erkannten Codex-ZIPs und eine vorherige Generation jeder MCP-Sicherung erhalten.
+1. Wähle unter **Lokale Sicherung** deinen Sicherungsordner. Wenn die MCP-Server mitgesichert werden sollen, muss der Ordner `MCP-Wiederherstellung` enthalten. Für eine Kopie wählst du unter **Zweite Sicherung** einen weiteren Ordner, etwa in iCloud Drive. Mit dem × daneben wechselst du zurück zur rein lokalen Sicherung.
+2. Wähle über die Checkboxen **Codex**, **Antigravity**, **Claude** und **MCPs** aus, was gesichert werden soll.
+3. Klicke auf **Backup starten**. Wenn **MCPs** aktiv ist, gib das Passwort des verschlüsselten Mail-Images ein und bestätige die nötigen Schlüsselbundabfragen. Bei reinen KI-Sicherungen ohne MCPs entfällt die Passwortabfrage.
+4. Den Fortschritt und das Ergebnis siehst du im Hauptfenster. Bei zwei Zielen vergleicht das Skript alle neuen Dateien per SHA-256, bevor es ältere Sicherungen ablöst. Pro Ziel bleiben die zwei neuesten ZIPs je Anbieter und eine vorherige Generation jeder MCP-Sicherung erhalten.
 
-Der Sicherungslauf aktualisiert eine bestehende Einrichtung. Jedes gewählte Ziel braucht die vier MCP-Wiederherstellungsordner mit ihren Startern und aktuellen Archiven. Das erste Ziel benötigt außerdem ein vorhandenes Codex-ZIP und ein kompatibles verschlüsseltes Mail-Image. Die Skripte verwenden den eingerichteten MCP-Server-Ordner und die üblichen Codex- und Mail-MCP-Konfigurationsordner in deinem Benutzerordner. Für die Sicherung müssen die Codex-Konfigurationsdateien und die Apps PhotoCraft und WordCraft vorhanden sein. Details stehen in den [Bau- und Einrichtungshinweisen](BUILD.md) und der [Anleitung für den MCP-Server-Ordner](MCP-Wiederherstellung/MCP-Server-Ort.md).
-
-| Sicherung | Inhalt |
+| Sicherung | Archiv / Inhalt |
 | --- | --- |
-| Codex | Skills, Plugins, Einstellungen, Anweisungen, Hooks und die Skill-Sperrdatei. Das ZIP ist unverschlüsselt und kann vertrauliche Einstellungen enthalten. |
-| [Apple Mail MCP](https://github.com/Schrotty74/apple-mail-mcp) | Server, Mail-MCP-Konfiguration und die dazugehörigen Zugangsdaten in einem passwortgeschützten Image. |
+| Codex | `codex sicherung <Datum>.zip`: Skills, Plugins, Einstellungen, Anweisungen, Hooks und die Skill-Sperrdatei. Unverschlüsselt; kann vertrauliche Einstellungen enthalten. |
+| Google Antigravity | `antigravity sicherung <Datum>.zip`: `.gemini/GEMINI.md`, `config.json`, `mcp_config.json`, vorhandene Hooks/Regeln/Projekte/Sidecars, Skills und Plugins. Cookies, Tokens und Caches (`~/Library/Application Support/Antigravity/`, `~/.gemini/antigravity/cache/`, `node_modules`) werden ausgeschlossen. Unverschlüsselt. |
+| Claude | `claude sicherung <Datum>.zip`: `claude_desktop_config.json`, `config.json`, `plugin-list`, das Desktop-Skills-Plugin sowie vorhandene `.claude`-Einstellungen, Skills, Agents, Commands, Plugins und Hooks. Cookies, Local Storage und Caches werden ausgeschlossen. Unverschlüsselt. |
+| [Apple Mail MCP](https://github.com/Schrotty74/apple-mail-mcp) | Server, Mail-MCP-Konfiguration und zugehörige Zugangsdaten in einem passwortgeschützten Image. |
 | PhotoCraft und WordCraft | Der jeweilige Server und die zugehörige App. |
 | Pixelmator Pro MCP | Der MCP-Server. Pixelmator Pro wird gesondert installiert. |
 
+Die MCP-Server liegen gemeinsam unter `MCP-Wiederherstellung`; die anbieterspezifische MCP-Konfiguration steckt jeweils im eigenen KI-ZIP.
+
+Für den MCP-Teil aktualisiert der Sicherungslauf eine bestehende Einrichtung. Jedes gewählte Ziel braucht die vier MCP-Wiederherstellungsordner mit ihren Startern und aktuellen Archiven, das erste Ziel zusätzlich ein kompatibles verschlüsseltes Mail-Image und (bei aktivem Codex-Backup) ein vorhandenes Codex-ZIP. Details stehen in den [Bau- und Einrichtungshinweisen](BUILD.md) und der [Anleitung für den MCP-Server-Ordner](MCP-Wiederherstellung/MCP-Server-Ort.md).
+
 ## Wiederherstellen
 
-Neue Sicherungen merken sich, ob der englische und der deutsche Humanizer mit Xcode verknüpft sind. **Alles wiederherstellen** legt die gesicherten Verknüpfungen für den aktuellen Mac neu an. Die Skills kommen aus dem Backup. Das gilt für Sicherungen, die mit einer Version erstellt wurden, die diese Verknüpfungen erfasst.
+- Unter **KI-Wiederherstellung** wählst du ein vorhandenes ZIP von Codex, Google Antigravity oder Claude. Die App erkennt den Anbieter automatisch. Du kannst einzelne Dateien, Skills oder Plugins oder alle enthaltenen Bestandteile wiederherstellen. Bei Antigravity werden auch Skills aus Plugins (etwa `Migrated Codex Settings`, `Firebase`, `Google Calendar`) einzeln im Reiter **Skills** angezeigt. Vorhandene Dateien oder Ordner werden vor dem Ersetzen gesichert.
+- Neue Codex-Sicherungen merken sich, ob der englische und der deutsche Humanizer mit Xcode verknüpft sind. **Alles wiederherstellen** legt diese Verknüpfungen auf dem aktuellen Mac neu an.
+- Wenn Codex Monitor im Programmeordner deines Benutzerordners installiert ist, sichert das Codex-ZIP auch die Hintergrund-App. Im Reiter **Codex Monitor** (bei Codex-ZIPs oder ohne geöffnetes Archiv) kannst du die mitgelieferte App auch ohne ZIP installieren und bei macOS anmelden. Falls macOS eine Freigabe verlangt, aktiviere **Codex Monitor** unter **Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen → Hintergrundaktivität von Apps**.
+- Unter **MCP-Wiederherstellung** öffnet die App das gewählte Skript im Terminal. Sie sucht zuerst im ersten und dann im zweiten Sicherungsordner. Starter, Hilfsdateien und Archiv gehören in denselben Ordner. Die [MCP-Anleitungen](MCP-Wiederherstellung/MCP-Server-Ort.md) nennen die Voraussetzungen, etwa Node.js, Xcode Command Line Tools, Anmeldung in Apple Mail und macOS-Berechtigungen.
+- Mit **MCP-Server-Ort ändern …** wählst du über den installierten Starthelfer einen anderen gemeinsamen Server-Ordner aus. Starte die genutzten KI-Apps anschließend neu.
 
-Wenn Codex Monitor im Programmeordner deines Benutzerordners installiert ist, sichert das Codex-ZIP auch die Hintergrund-App. Im Bereich **Codex Monitor** kannst du die mitgelieferte App auch ohne ZIP installieren und bei macOS anmelden. Enthält das gewählte Backup die Hintergrund-App, kannst du sie per Häkchen in die Wiederherstellung unter **Gesamtes Backup** aufnehmen. Falls macOS eine Freigabe verlangt, aktiviere **Codex Monitor** unter **Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen → Hintergrundaktivität von Apps**.
+Auf einem neuen Mac überträgst du deine Sicherungsordner separat und wählst ihre neuen Orte in der App aus. Ein vorhandenes KI-ZIP kannst du auch ohne eingerichtete Sicherungsziele öffnen. Das Release enthält nur die App und ihre Skripte; Archive, Zugangsdaten und lokale Einstellungen bleiben bei dir.
 
-- Unter **Codex wiederherstellen** wählst du ein vorhandenes Codex-ZIP. Du kannst eine Datei, einen Skill, ein Plugin oder alle unterstützten Bestandteile wiederherstellen. Die App schreibt sie an die üblichen Orte im Benutzerordner und sichert vorhandene Dateien oder Ordner vor dem Ersetzen.
-- Unter **MCP-Wiederherstellung** öffnet die App das gewählte Skript im Terminal. Sie sucht zuerst im ersten und dann im zweiten Sicherungsordner. Starter, Hilfsdateien und Archiv gehören in denselben Ordner. Die [MCP-Anleitungen](MCP-Wiederherstellung/MCP-Server-Ort.md) beschreiben die Voraussetzungen, etwa Node.js, Xcode Command Line Tools, Anmeldung in Apple Mail und macOS-Berechtigungen.
-- Mit **MCP-Server-Ort ändern …** kannst du über den installierten Starthelfer einen anderen gemeinsamen Server-Ordner auswählen. Starte Codex anschließend neu.
+## Lokale Chats sichern und wiederherstellen
 
-Auf einem neuen Mac überträgst du deine Sicherungsordner separat und wählst ihre neuen Orte in der App aus. Ein vorhandenes Codex-ZIP kannst du auch ohne eingerichtete Sicherungsziele öffnen. Das Release enthält die App und ihre Skripte. Archive, Mail-Zugangsdaten und lokale Einstellungen bleiben bei dir. Eine vollständige Wiederherstellung auf einem neuen Mac wurde bisher nicht durchgängig getestet.
+Unter **Chats → Chats sichern …** wählst du oben den Anbieter (**Codex**, **Antigravity** oder **Claude**) und sicherst einen einzelnen Chat oder per **Sammelsicherung** alle passenden Chats auf einmal. Mit **Markdown-Lesekopie mitsichern** legst du zusätzlich eine lesbare Datei ab.
 
-Im Menü **Darstellung** stehen System, Glass, Elfenbein und Herbst zur Auswahl. Bedienelemente mit Liquid Glass setzen macOS 26 oder neuer voraus. Ab macOS 27 reagieren die nativen Glasbuttons auf Mausbewegungen.
+- **Codex:** Sichert die Original-Sitzungsdatei (`.jsonl` oder `.jsonl.zst`). Aktive und archivierte Chats lassen sich getrennt in Sammelsicherungen packen.
+- **Google Antigravity:** Sichert `conversation.db` konsistent per SQLite-Backup (inklusive WAL-Daten und Integritätsprüfung) sowie vorhandene `annotations.pbtxt`, `brain/` (Screenshots, Artefakte, Logs) und ein Manifest. `conversation_summaries.db` wird nicht verändert; Antigravity baut den Seiteneintrag nach einem Neustart selbst wieder auf.
+- **Claude:** Sichert lokale Claude-Code-Sitzungen (`.jsonl`). Klassische Claude.ai-Chats liegen in der Cloud und werden hier nicht erfasst.
 
-## Lokale Codex-Chats sichern und wiederherstellen
+Wähle unter **Chat wiederherstellen …** den Sicherungsordner eines einzelnen Chats oder seine Sitzungsdatei. Agent Restore erkennt Codex, Antigravity und Claude automatisch und erhält vorhandene Chats mit derselben ID. Ein wiederhergestellter Codex-Chat lässt sich direkt in Codex öffnen; bei Antigravity genügt ein Neustart der App, damit der Chat wieder in der Seitenleiste erscheint.
 
-Unter **Chats → Chats sichern …** kannst du einen lokalen Chat auswählen. Über **Sammelsicherung** sicherst du alle aktiven oder alle archivierten Chats auf einmal. Die Sicherung enthält die Original-Sitzungsdatei mit dem Gesprächsverlauf. Mit **Markdown-Lesekopie mitsichern** legst du zusätzlich eine lesbare Datei ab.
+## Aktueller Teststand
 
-Wähle unter **Chat wiederherstellen …** den Sicherungsordner eines einzelnen Chats oder seine Sitzungsdatei (`.jsonl` oder `.jsonl.zst`). Codex Restore stellt die Sitzung lokal wieder her und öffnet sie in Codex, wenn es verfügbar ist. Eine vorhandene Sitzung mit derselben ID bleibt erhalten.
+- **Codex:** Sicherung, Wiederherstellung und Einzel-Chat-Wiederherstellung wurden getestet.
+- **Google Antigravity:** Konfigurationssicherung (inkl. SHA-256-Abgleich und Plugin-Skills) sowie Sicherung, Löschen und Wiederherstellen eines Test-Chats (sichtbar nach Neustart) wurden getestet.
+- **Claude:** Durch automatisierte Tests in einer isolierten Umgebung abgedeckt, mangels Abo noch nicht live getestet.
+- **Neuer Mac:** Eine vollständige Wiederherstellung auf einem frisch eingerichteten Mac steht noch aus.
+
+Im Menü **Darstellung** stehen System, Glass, Elfenbein und Herbst zur Auswahl. Liquid-Glass-Steuerelemente setzen macOS 26 oder neuer voraus. Ab macOS 27 reagieren die nativen Glasbuttons auf Mausbewegungen.
 
 ## Lizenz
 

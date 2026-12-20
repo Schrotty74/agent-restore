@@ -28,11 +28,11 @@ private enum RestorePaths {
     var restoreWindowOpen = false
     var restoring = false
     var state = "Bereit"
-    var detail = "Codex und alle vier MCPs sichern."
+    var detail = "KI-Assistenten und MCPs sichern."
     var output = ""
     var success: Bool? = nil
 
-    func start(local: URL, second: URL?) {
+    func start(local: URL, second: URL?, providers: [AIProvider], includeMCPs: Bool) {
         guard !running else { return }
         running = true
         state = "Sicherung läuft"
@@ -40,6 +40,7 @@ private enum RestorePaths {
         output = ""
         success = nil
         let script = RestorePaths.bundledScript("alle-codex-mcp-backups.py")
+        let providerList = providers.map(\.rawValue).joined(separator: ",")
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -48,6 +49,8 @@ private enum RestorePaths {
             env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
             env["CODEX_RESTORE_LOCAL"] = local.path
             env["CODEX_RESTORE_CLOUD"] = second?.path
+            env["CODEX_RESTORE_PROVIDERS"] = providerList
+            env["CODEX_RESTORE_INCLUDE_MCPS"] = includeMCPs ? "1" : "0"
             process.environment = env
             process.currentDirectoryURL = script.deletingLastPathComponent()
             let pipe = Pipe()
@@ -167,8 +170,19 @@ struct ContentView: View {
     @AppStorage("backupTheme") private var theme = BackupTheme.system
     @AppStorage("localBackupFolder") private var localBackupFolder = ""
     @AppStorage("secondBackupFolder") private var secondBackupFolder = ""
+    @AppStorage("backupIncludeCodex") private var includeCodex = AIProvider.codex.isInstalledLocally
+    @AppStorage("backupIncludeAntigravity") private var includeAntigravity = AIProvider.antigravity.isInstalledLocally
+    @AppStorage("backupIncludeClaude") private var includeClaude = AIProvider.claude.isInstalledLocally
+    @AppStorage("backupIncludeMCPs") private var includeMCPs = true
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private var selectedProviders: [AIProvider] {
+        var list: [AIProvider] = []
+        if includeCodex { list.append(.codex) }
+        if includeAntigravity { list.append(.antigravity) }
+        if includeClaude { list.append(.claude) }
+        return list
+    }
     private var usesGlassSurfaces: Bool { theme == .glass && !reduceTransparency }
     private var isDark: Bool { colorScheme == .dark }
     private var palette: ThemePalette? { theme.palette(isDark: isDark) }
@@ -185,8 +199,8 @@ struct ContentView: View {
                     .frame(width: 56, height: 56)
                     .themeIcon(palette: palette, solid: reduceTransparency)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Codex Restore").font(.system(size: 25, weight: .bold))
-                    Text("Sicherung für Codex und MCPs").font(.subheadline).foregroundStyle(secondaryInk(0.65))
+                    Text("Agent Restore").font(.system(size: 25, weight: .bold))
+                    Text("Sicherung für KI-Assistenten und MCPs").font(.subheadline).foregroundStyle(secondaryInk(0.65))
                 }
                 Spacer(minLength: 8)
                 HStack {
@@ -199,7 +213,7 @@ struct ContentView: View {
             }
             backupSetup
             Picker("Bereich", selection: $section) {
-                Text("Codex & MCPs").tag(DashboardSection.backups)
+                Text("KI & MCPs").tag(DashboardSection.backups)
                 Text("Chats").tag(DashboardSection.chats)
             }
             .pickerStyle(.segmented)
@@ -278,11 +292,12 @@ struct ContentView: View {
                     .themePanel(glass: usesGlassSurfaces, dark: isDark, radius: 12, palette: palette)
             }
             actionPanel {
-                LabeledContent("Codex-Wiederherstellung") {
+                LabeledContent("KI-Wiederherstellung") {
                     Button("Öffnen …") { openWindow(id: "codex-restore") }
                         .nativeRestoreGlass()
-                        .accessibilityLabel("Codex wiederherstellen")
+                        .accessibilityLabel("KI-Sicherung wiederherstellen")
                 }
+                .labeledContentStyle(DashboardActionStyle())
                 Divider()
                 LabeledContent("MCP-Wiederherstellung") {
                     Button("Öffnen …") { showMCPActions = true }
@@ -306,15 +321,33 @@ struct ContentView: View {
                             .padding(16)
                         }
                 }
+                .labeledContentStyle(DashboardActionStyle())
                 Divider()
-                LabeledContent("Codex und MCPs sichern") {
-                    Button(model.running ? "Läuft …" : "Backup starten") {
-                        if let local = RestorePaths.backupFolder(localBackupFolder) {
-                            model.start(local: local, second: RestorePaths.backupFolder(secondBackupFolder))
-                        }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 16) {
+                        Toggle("Codex", isOn: $includeCodex)
+                        Toggle("Antigravity", isOn: $includeAntigravity)
+                        Toggle("Claude", isOn: $includeClaude)
+                        Toggle("MCPs", isOn: $includeMCPs)
+                        Spacer(minLength: 0)
                     }
-                    .nativeRestoreGlass()
-                    .disabled(localBackupFolder.isEmpty)
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                    LabeledContent("Sicherung erstellen") {
+                        Button(model.running ? "Läuft …" : "Backup starten") {
+                            if let local = RestorePaths.backupFolder(localBackupFolder) {
+                                model.start(
+                                    local: local,
+                                    second: RestorePaths.backupFolder(secondBackupFolder),
+                                    providers: selectedProviders,
+                                    includeMCPs: includeMCPs
+                                )
+                            }
+                        }
+                        .nativeRestoreGlass()
+                        .disabled(localBackupFolder.isEmpty || (selectedProviders.isEmpty && !includeMCPs))
+                    }
+                    .labeledContentStyle(DashboardActionStyle())
                 }
             }
         }
@@ -322,21 +355,22 @@ struct ContentView: View {
 
     private var chatSection: some View {
         actionPanel {
-            LabeledContent("Codex-Chats sichern") {
+            LabeledContent("Lokale KI-Chats sichern") {
                 Button("Chats sichern …") { openWindow(id: "codex-chat-backup") }
                     .nativeRestoreGlass()
             }
+            .labeledContentStyle(DashboardActionStyle())
             Divider()
-            LabeledContent("Einzelnen Codex-Chat wiederherstellen") {
+            LabeledContent("Einzelnen KI-Chat wiederherstellen") {
                 Button("Chat wiederherstellen …") { openWindow(id: "codex-chat-restore") }
                     .nativeRestoreGlass()
             }
+            .labeledContentStyle(DashboardActionStyle())
         }
     }
 
     private func actionPanel<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 8, content: content)
-            .labeledContentStyle(DashboardActionStyle())
             .padding(12)
             .themePanel(glass: false, dark: isDark, radius: 12, palette: palette)
             .disabled(model.running || model.restoreWindowOpen || model.restoring)
@@ -414,6 +448,8 @@ struct ContentView: View {
 private struct BackupItem: Codable, Identifiable, Hashable {
     let id: String
     let label: String
+    let provider: String?
+    let category: String?
 }
 private struct RestoreResult: Decodable {
     let destination: String
@@ -450,44 +486,67 @@ private struct CodexRestoreView: View {
     @State private var confirmAll = false
     @State private var showMessage = false
     @State private var message = ""
+    private var detectedProvider: AIProvider? {
+        guard let raw = items.first?.provider else { return nil }
+        return AIProvider(rawValue: raw)
+    }
+    private var archiveProviderName: String {
+        detectedProvider?.displayName ?? "KI"
+    }
+    private var showsMonitorTab: Bool {
+        detectedProvider == nil || detectedProvider == .codex
+    }
     private var palette: ThemePalette? { theme.palette(isDark: colorScheme == .dark) }
     private var usesGlassSurfaces: Bool { theme == .glass && !reduceTransparency }
     private var itemName: String { items.first(where: { $0.id == selected })?.label ?? "Bestandteil" }
-    private var showingMonitor: Bool { category == "monitor" }
+    private var showingMonitor: Bool { category == "monitor" && showsMonitorTab }
     private var archiveHasMonitor: Bool { items.contains { $0.id == Self.monitorID } }
     private var filteredItems: [BackupItem] {
         items.filter { item in
-            let skill = item.id.hasPrefix(".codex/skills/")
-            let plugin = item.id.hasPrefix(".codex/plugins/")
+            let itemCategory = item.category ?? {
+                if item.id.hasPrefix(".codex/skills/") { return "skills" }
+                if item.id.hasPrefix(".codex/plugins/") { return "plugins" }
+                if item.id == Self.monitorID { return "monitor" }
+                return "files"
+            }()
             switch category {
-            case "skills": return skill
-            case "plugins": return plugin
-            default: return !skill && !plugin && item.id != Self.monitorID
+            case "skills": return itemCategory == "skills"
+            case "plugins": return itemCategory == "plugins"
+            default: return itemCategory == "files"
             }
         }
     }
     var body: some View {
-        Form {
-            Section("Aktionen") {
-                ForEach(RestoreScope.allCases) { scope in
-                    LabeledContent(restoreLabel(scope)) {
-                        restoreAction(scope)
-                            .disabled(busy || (scope == .selection && !showingMonitor && selected == nil))
+        VStack(spacing: 0) {
+            Form {
+                Section("Aktionen") {
+                    ForEach(RestoreScope.allCases) { scope in
+                        LabeledContent(restoreLabel(scope)) {
+                            restoreAction(scope)
+                                .disabled(busy || (scope == .selection && !showingMonitor && selected == nil))
+                        }
+                    }
+                    if busy { ProgressView().controlSize(.small) }
+                    if archiveHasMonitor {
+                        Toggle("Codex Monitor bei „Alles wiederherstellen“ einschließen", isOn: $includeMonitor)
+                            .toggleStyle(.checkbox)
+                            .disabled(busy)
                     }
                 }
-                if busy { ProgressView().controlSize(.small) }
-                if archiveHasMonitor {
-                    Toggle("Codex Monitor bei „Alles wiederherstellen“ einschließen", isOn: $includeMonitor)
-                        .toggleStyle(.checkbox)
-                        .disabled(busy)
-                }
             }
-            Section {
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: 12) {
                 Picker("Bereich", selection: $category) {
                     Text("Dateien").tag("files")
                     Text("Skills").tag("skills")
                     Text("Plugins").tag("plugins")
-                    Text("Codex Monitor").tag("monitor")
+                    if showsMonitorTab {
+                        Text("Codex Monitor").tag("monitor")
+                    }
                 }
                 .pickerStyle(.segmented)
                 .tint(palette?.tint ?? Color(nsColor: .controlAccentColor))
@@ -497,30 +556,34 @@ private struct CodexRestoreView: View {
                 if showingMonitor {
                     ContentUnavailableView("Codex Monitor", systemImage: "gearshape",
                         description: Text("Installiert die mitgelieferte Hintergrund-App und meldet den Dienst bei macOS an. Ein ZIP ist dafür optional."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if archive == nil {
-                    ContentUnavailableView("Codex-Sicherung auswählen", systemImage: "archivebox",
-                        description: Text("Öffne ein Codex-ZIP, um Dateien, Skills und Plugins wiederherzustellen."))
+                    ContentUnavailableView("KI-Sicherung auswählen", systemImage: "archivebox",
+                        description: Text("Öffne ein Codex-, Antigravity- oder Claude-ZIP, um Dateien, Skills und Plugins wiederherzustellen."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if filteredItems.isEmpty, !busy {
                     ContentUnavailableView("Keine Bestandteile in diesem Bereich", systemImage: "archivebox")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(filteredItems, selection: $selected) { item in
-                        Text(item.label.replacingOccurrences(of: "Skill: ", with: "").replacingOccurrences(of: "Plugin: ", with: ""))
-                            .tag(item.id)
-                    }
-                    .frame(height: 200)
+                    restoreItemList
                 }
             }
-            Section {
-                LabeledContent("Vorhandene Dateien werden vor dem Ersetzen gesichert.") {
-                    Button("Schließen") { dismiss() }
-                        .nativeRestoreGlass()
-                        .disabled(busy)
-                }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+            HStack {
+                Text("Vorhandene Dateien werden vor dem Ersetzen gesichert.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Schließen") { dismiss() }
+                    .nativeRestoreGlass()
+                    .disabled(busy)
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .frame(minWidth: 520, minHeight: 420)
+        .frame(minWidth: 540, minHeight: 500)
         .foregroundStyle(palette?.ink ?? .primary)
         .tint(palette?.tint)
         .ivoryContentAppearance(theme)
@@ -542,20 +605,42 @@ private struct CodexRestoreView: View {
             if showingMonitor {
                 Text("Codex Monitor wird installiert und bei macOS als Hintergrunddienst angemeldet. Eine vorhandene Monitor-App wird vorher gesichert.")
             } else {
-                Text("\(itemName) wird aus dem ausgewählten Backup wiederhergestellt. Ein vorhandenes Ziel wird vorher gesichert. Codex danach bei Bedarf neu starten.")
+                Text("\(itemName) wird aus dem ausgewählten Backup wiederhergestellt. Ein vorhandenes Ziel wird vorher gesichert. \(archiveProviderName) danach bei Bedarf neu starten.")
             }
         }
-        .alert("Gesamte Codex-Sicherung wiederherstellen?", isPresented: $confirmAll) {
+        .alert("Gesamte \(archiveProviderName)-Sicherung wiederherstellen?", isPresented: $confirmAll) {
             Button("Abbrechen", role: .cancel) {}
             Button("Alles wiederherstellen") { restoreAll() }
         } message: {
-            Text("Skills, Plugins, Einstellungen und die übrigen enthaltenen Codex-Dateien werden ersetzt. Vorhandene Stände werden vorher gesichert. Starte Codex danach neu."
+            Text("Skills, Plugins, Einstellungen und die übrigen enthaltenen \(archiveProviderName)-Dateien werden ersetzt. Vorhandene Stände werden vorher gesichert. Starte \(archiveProviderName) danach neu."
                  + (archiveHasMonitor && includeMonitor ? " Codex Monitor wird ebenfalls installiert und angemeldet." : ""))
         }
         .alert("Wiederherstellung", isPresented: $showMessage) {
             Button("OK", role: .cancel) {}
         } message: { Text(message) }
     }
+    private var restoreItemList: some View {
+        let visibleItems = filteredItems
+        let rowHeight: CGFloat = 28
+        let listHeight = CGFloat(min(visibleItems.count, 10)) * rowHeight + 16
+
+        return List(visibleItems, selection: $selected) { item in
+            let label = item.label.replacingOccurrences(of: "Skill: ", with: "")
+                .replacingOccurrences(of: "Plugin: ", with: "")
+            Text(label)
+                .lineLimit(1)
+                .help(label)
+                .tag(item.id)
+        }
+        .listStyle(.inset)
+        .alternatingRowBackgrounds(.disabled)
+        .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, rowHeight)
+        .frame(idealHeight: listHeight, maxHeight: listHeight)
+        .themePanel(glass: false, dark: colorScheme == .dark, radius: 12, palette: palette)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
     private func restoreLabel(_ scope: RestoreScope) -> String {
         switch scope {
         case .openArchive: archive?.lastPathComponent ?? "Kein Backup ausgewählt"
@@ -581,7 +666,7 @@ private struct CodexRestoreView: View {
 
     private func chooseArchive() {
         let panel = NSOpenPanel()
-        panel.title = "Codex-Sicherung auswählen"
+        panel.title = "KI-Sicherung auswählen"
         panel.allowedContentTypes = [.zip]
         panel.allowsMultipleSelection = false
         panel.directoryURL = [localBackupFolder, secondBackupFolder]
@@ -590,7 +675,13 @@ private struct CodexRestoreView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         archive = url; items = []; selected = nil; includeMonitor = false; busy = true
         runHelper(["list", url.path]) { data in
-            do { items = try JSONDecoder().decode([BackupItem].self, from: data) }
+            do {
+                let decoded = try JSONDecoder().decode([BackupItem].self, from: data)
+                items = decoded
+                if category == "monitor", decoded.first?.provider != "codex" {
+                    category = "files"
+                }
+            }
             catch { message = "Die Liste konnte nicht gelesen werden."; showMessage = true }
         }
     }
@@ -625,7 +716,7 @@ private struct CodexRestoreView: View {
                     message += "\n\nVorherige Stände gesichert:\n" + result.previous.joined(separator: "\n")
                 }
                 if let monitorMessage = result.monitorMessage { message += "\n\n" + monitorMessage }
-                message += "\n\nBitte Codex neu starten."
+                message += "\n\nBitte \(archiveProviderName) neu starten."
             } catch { message = "Das Ergebnis konnte nicht gelesen werden." }
             showMessage = true
         }
@@ -1039,17 +1130,17 @@ private struct OpaqueCapsuleButtonStyle: ButtonStyle {
     var body: some Scene {
         WindowGroup { ContentView().environment(model) }
             .windowResizability(.contentSize)
-        Window("Codex wiederherstellen", id: "codex-restore") {
+        Window("KI-Sicherung wiederherstellen", id: "codex-restore") {
             CodexRestoreView().environment(model)
         }
         .defaultSize(width: 620, height: 500)
         .windowResizability(.contentMinSize)
-        Window("Codex-Chats sichern", id: "codex-chat-backup") {
+        Window("KI-Chats sichern", id: "codex-chat-backup") {
             CodexChatBackupView()
         }
         .defaultSize(width: 640, height: 460)
         .windowResizability(.contentMinSize)
-        Window("Codex-Chat wiederherstellen", id: "codex-chat-restore") {
+        Window("KI-Chat wiederherstellen", id: "codex-chat-restore") {
             CodexChatRestoreView()
         }
         .windowResizability(.contentSize)

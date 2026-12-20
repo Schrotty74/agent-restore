@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3-beta.1
+
+- Renamed the app to **Agent Restore** while keeping the bundle identifier (`io.github.schrotty74.codexrestore`) so existing preferences and backup folders remain intact.
+- Added multi-AI backup and selective/full restore support for **Google Antigravity** and **Claude (Desktop & Claude Code)** alongside Codex. Each provider gets its own ZIP (`codex sicherung`, `antigravity sicherung`, `claude sicherung`) with caches and secrets excluded.
+- Added **Codex**, **Antigravity**, **Claude**, and **MCPs** checkboxes on the **KI & MCPs** tab. Backups without MCPs skip the encrypted Mail password prompt.
+- Added Antigravity plugin-skill detection so skills bundled inside plugins (such as `Migrated Codex Settings`, `Firebase`, and `Google Calendar`) appear individually under **Skills** during restore.
+- Added `ai-chat-helper.py` to list, back up, and restore local **Google Antigravity** chats (WAL-safe SQLite backup with integrity check, `annotations.pbtxt`, `brain/`, optional Markdown) and local **Claude Code** `.jsonl` chats, with duplicate protection.
+- Updated the restore window's item list to match app themes, size cleanly for short lists, scroll smoothly for long lists, and truncate long labels with tooltips.
+- Updated window titles to match multi-AI usage (**KI-Sicherung wiederherstellen**, **KI-Chats sichern**, **KI-Chat wiederherstellen**).
+- Updated the Terminal launcher to also locate `Agent Restore.app` in `/Applications` (with fallback to `Codex Restore.app`).
+
 ## 1.2
 
 - Back up one local Codex chat, all active chats, or all archived chats. Keep the original session file and optionally add a Markdown copy.

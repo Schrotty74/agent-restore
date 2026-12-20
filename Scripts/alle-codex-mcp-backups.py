@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aktualisiert Codex- und MCP-Sicherungen an den gewählten Orten."""
+"""Aktualisiert Codex-, Antigravity-, Claude- und MCP-Sicherungen an den gewählten Orten."""
 import datetime
 import filecmp
 import hashlib
@@ -22,11 +22,57 @@ MCP_START = USER_HOME / '.local/bin/mcp-server-start'
 MAIL_CONFIG = USER_HOME / '.config/macos-mcp/mail.json'
 GMAIL_CONFIG = USER_HOME / '.config/macos-mcp/gmail.json'
 CODEX_ITEMS = ['.codex/skills', '.codex/plugins', '.codex/config.toml', '.codex/AGENTS.md', '.codex/hooks.json', '.agents/.skill-lock.json']
+ANTIGRAVITY_ITEMS = [
+    '.gemini/GEMINI.md',
+    '.gemini/config/config.json',
+    '.gemini/config/mcp_config.json',
+    '.gemini/config/hooks.json',
+    '.gemini/config/skills.json',
+    '.gemini/config/plugins.json',
+    '.gemini/config/skills',
+    '.gemini/config/rules',
+    '.gemini/config/plugins',
+    '.gemini/config/projects',
+    '.gemini/config/sidecars',
+]
+CLAUDE_ITEMS = [
+    'Library/Application Support/Claude/claude_desktop_config.json',
+    'Library/Application Support/Claude/config.json',
+    'Library/Application Support/Claude/plugin-list',
+    'Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin',
+    '.claude/CLAUDE.md',
+    '.claude/settings.json',
+    '.claude/settings.local.json',
+    '.claude/skills',
+    '.claude/agents',
+    '.claude/commands',
+    '.claude/plugins',
+    '.claude/hooks',
+    '.claude.json',
+]
+PROVIDER_SPECS = {
+    'antigravity': {
+        'label': 'Google Antigravity',
+        'prefix': 'antigravity sicherung',
+        'root': 'antigravity sicherung',
+        'items': ANTIGRAVITY_ITEMS,
+        'markers': ('.gemini/',),
+    },
+    'claude': {
+        'label': 'Claude',
+        'prefix': 'claude sicherung',
+        'root': 'claude sicherung',
+        'items': CLAUDE_ITEMS,
+        'markers': ('.claude/', 'Library/Application Support/Claude/', '.claude.json'),
+    },
+}
+ALL_PROVIDERS = ('codex', 'antigravity', 'claude')
 MONITOR_APP = 'Applications/Codex Monitor.app'
 XCODE_SKILLS = 'Library/Developer/Xcode/CodingAssistant/codex/skills'
 XCODE_LINKS_FILE = 'xcode-skill-links.json'
 APPS = ['PhotoCraft', 'WordCraft', 'PixelmatorPro']
 ZIP_RE = re.compile(r'^codex sicherung(?: (\d{4}-\d{2}-\d{2} \d{2}-\d{2}(?:-\d{2})?))?\.zip$')
+STAMP_RE_TEMPLATE = r'^{prefix}(?: (\d{{4}}-\d{{2}}-\d{{2}} \d{{2}}-\d{{2}}(?:-\d{{2}})?))?\.zip$'
 
 
 def fail(message):
@@ -182,6 +228,71 @@ def build_codex(stage, name, old_zip):
     return output
 
 
+def provider_has_local_data(provider):
+    if provider == 'codex':
+        return all((USER_HOME / rel).exists() for rel in CODEX_ITEMS)
+    spec = PROVIDER_SPECS[provider]
+    return any((USER_HOME / rel).exists() for rel in spec['items'])
+
+
+def build_provider_zip(stage, filename, root_name, items):
+    ignore = shutil.ignore_patterns('.DS_Store', 'node_modules', '__pycache__')
+    copied = []
+    with tempfile.TemporaryDirectory(prefix='ki-sicherung-') as temp:
+        folder = Path(temp) / root_name
+        folder.mkdir(mode=0o700)
+        for item in items:
+            source = USER_HOME / item
+            if not source.exists() and not source.is_symlink():
+                continue
+            target = folder / item
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if source.is_dir() and not source.is_symlink():
+                shutil.copytree(source, target, symlinks=True, ignore=ignore)
+            else:
+                shutil.copy2(source, target, follow_symlinks=False)
+            copied.append(item)
+        if not copied:
+            fail(f'Keine vorhandenen Konfigurationsdateien für „{root_name}“ gefunden.')
+        output = stage / filename
+        run(['/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(folder), str(output)])
+    with zipfile.ZipFile(output) as archive:
+        bad = archive.testzip()
+        if bad:
+            fail(f'Die Sicherung {filename} ist beschädigt.')
+        names = archive.namelist()
+        for item in copied:
+            prefix = root_name + '/' + item
+            if not any(n == prefix or n.startswith(prefix + '/') for n in names):
+                fail(f'Ein Bestandteil fehlt im Archiv {filename}: {item}')
+    return output
+
+
+def old_provider_backups(directory, prefix, markers):
+    pattern = re.compile(STAMP_RE_TEMPLATE.format(prefix=re.escape(prefix)))
+    found = []
+    for p in directory.iterdir():
+        match = pattern.fullmatch(p.name)
+        if not match or not p.is_file() or p.is_symlink():
+            continue
+        try:
+            with zipfile.ZipFile(p) as z:
+                names = z.namelist()
+                root_prefix = prefix + '/'
+                if not any(
+                    any(n == root_prefix + m or n.startswith(root_prefix + m) for m in markers)
+                    for n in names
+                ):
+                    continue
+            stamp = p.stat().st_mtime if not match[1] else datetime.datetime.strptime(
+                match[1], '%Y-%m-%d %H-%M' if len(match[1]) == 16 else '%Y-%m-%d %H-%M-%S'
+            ).replace(tzinfo=ZoneInfo('Europe/Vienna')).timestamp()
+            found.append((stamp, p))
+        except (OSError, ValueError, zipfile.BadZipFile):
+            continue
+    return [p for _, p in sorted(found)]
+
+
 def build_app(stage, server_root, name):
     dest = stage / (name + '.tar.gz')
     args = ['/usr/bin/tar', '-czf', str(dest), '-C', str(server_root), name]
@@ -242,73 +353,131 @@ def main(check_only=False):
         if local == secondary or local in secondary.parents or secondary in local.parents:
             fail('Die Sicherungsordner müssen verschieden sein und dürfen nicht ineinander liegen.')
         destinations.append(secondary)
+
+    raw_providers = os.environ.get('CODEX_RESTORE_PROVIDERS', '').strip()
+    if raw_providers:
+        providers = []
+        for entry in raw_providers.split(','):
+            name = entry.strip().lower()
+            if not name:
+                continue
+            if name not in ALL_PROVIDERS:
+                fail(f'Unbekannter KI-Anbieter: {name}')
+            if name not in providers:
+                providers.append(name)
+    else:
+        providers = ['codex'] + [p for p in ('antigravity', 'claude') if provider_has_local_data(p)]
+
+    include_mcps_raw = os.environ.get('CODEX_RESTORE_INCLUDE_MCPS', '1').strip().lower()
+    if include_mcps_raw not in ('0', '1', 'true', 'false'):
+        fail('Ungültiger Wert für CODEX_RESTORE_INCLUDE_MCPS.')
+    include_mcps = include_mcps_raw in ('1', 'true')
+
+    if not providers and not include_mcps:
+        fail('Bitte mindestens eine KI oder MCPs für die Sicherung auswählen.')
+
     for base in destinations:
         if not base.is_dir():
             fail(f'Sicherungsordner nicht erreichbar: {base}')
-        if not (base / RESTORE).is_dir():
-            fail(f'Im Sicherungsordner fehlt der Unterordner {RESTORE}: {base}')
-        for name in ['AppleMail'] + APPS:
-            folder = base / RESTORE / ('MCP.' + name)
-            if not folder.is_dir():
-                fail('Ein MCP-Sicherungsordner fehlt: ' + name)
-            valid_previous(folder / 'Vorherige Sicherung', name)
-            docs = ['ANLEITUNG.md', 'mcp-server-start'] + (['MCP Wiederherstellen.command', 'wiederherstellen.mjs', 'keychain.swift'] if name == 'AppleMail' else ['Wiederherstellen.command'])
-            if not all((folder / doc).is_file() for doc in docs):
-                fail('Eine Wiederherstellungsdatei fehlt: ' + name)
-            if name == 'AppleMail':
-                if len(list(folder.glob('MCP Plugin Backup Finder *.sparseimage'))) != 1:
-                    fail('Das aktuelle Mail-Backup ist nicht eindeutig.')
-            elif not all((folder / (name + suffix)).is_file() for suffix in ('.tar.gz', '.sha256')):
-                fail('Ein aktuelles MCP-Backup oder seine Prüfsumme fehlt: ' + name)
-    for rel in CODEX_ITEMS:
-        if not (USER_HOME / rel).exists():
-            fail('Eine erforderliche Codex-Datei fehlt: ' + rel)
-    if not SERVER_CONFIG.is_file() or not MCP_START.is_file() or not MAIL_CONFIG.is_file():
-        fail('MCP-Ort, Starthelfer oder Mailkonfiguration fehlt.')
-    server_root = Path(SERVER_CONFIG.read_text().strip())
-    for name in ['macos-mcp'] + APPS:
-        if not (server_root / name).is_dir():
-            fail('Ein MCP-Serverordner fehlt: ' + name)
-    additional = sorted(p.name for p in server_root.iterdir() if p.is_dir() and not p.name.startswith('.') and p.name not in ['macos-mcp'] + APPS)
-    if additional:
-        fail('Weitere MCP-Ordner müssen zuerst in den Sicherungsablauf aufgenommen werden: ' + ', '.join(additional))
-    for name in ('PhotoCraft', 'WordCraft'):
-        if not Path('/Applications', name + '.app').is_dir():
-            fail('Die zu sichernde App fehlt: ' + name)
-    mail_data = json.loads(MAIL_CONFIG.read_text())
-    mail_images = sorted((local / RESTORE / 'MCP.AppleMail').glob('MCP Plugin Backup Finder *.sparseimage'))
-    zips = old_codex_backups(local)
-    if len(mail_images) != 1 or not zips:
-        fail('Die bisherigen Codex- oder Mail-Sicherungen sind nicht eindeutig vorhanden.')
+        if include_mcps:
+            if not (base / RESTORE).is_dir():
+                fail(f'Im Sicherungsordner fehlt der Unterordner {RESTORE}: {base}')
+            for name in ['AppleMail'] + APPS:
+                folder = base / RESTORE / ('MCP.' + name)
+                if not folder.is_dir():
+                    fail('Ein MCP-Sicherungsordner fehlt: ' + name)
+                valid_previous(folder / 'Vorherige Sicherung', name)
+                docs = ['ANLEITUNG.md', 'mcp-server-start'] + (['MCP Wiederherstellen.command', 'wiederherstellen.mjs', 'keychain.swift'] if name == 'AppleMail' else ['Wiederherstellen.command'])
+                if not all((folder / doc).is_file() for doc in docs):
+                    fail('Eine Wiederherstellungsdatei fehlt: ' + name)
+                if name == 'AppleMail':
+                    if len(list(folder.glob('MCP Plugin Backup Finder *.sparseimage'))) != 1:
+                        fail('Das aktuelle Mail-Backup ist nicht eindeutig.')
+                elif not all((folder / (name + suffix)).is_file() for suffix in ('.tar.gz', '.sha256')):
+                    fail('Ein aktuelles MCP-Backup oder seine Prüfsumme fehlt: ' + name)
+
+    if 'codex' in providers:
+        for rel in CODEX_ITEMS:
+            if not (USER_HOME / rel).exists():
+                fail('Eine erforderliche Codex-Datei fehlt: ' + rel)
+    for provider in providers:
+        if provider in PROVIDER_SPECS and not provider_has_local_data(provider):
+            fail(f'Keine lokalen Dateien für {PROVIDER_SPECS[provider]["label"]} gefunden.')
+
+    server_root = None
+    mail_data = None
+    mail_images = []
+    if include_mcps:
+        if not SERVER_CONFIG.is_file() or not MCP_START.is_file() or not MAIL_CONFIG.is_file():
+            fail('MCP-Ort, Starthelfer oder Mailkonfiguration fehlt.')
+        server_root = Path(SERVER_CONFIG.read_text().strip())
+        for name in ['macos-mcp'] + APPS:
+            if not (server_root / name).is_dir():
+                fail('Ein MCP-Serverordner fehlt: ' + name)
+        additional = sorted(p.name for p in server_root.iterdir() if p.is_dir() and not p.name.startswith('.') and p.name not in ['macos-mcp'] + APPS)
+        if additional:
+            fail('Weitere MCP-Ordner müssen zuerst in den Sicherungsablauf aufgenommen werden: ' + ', '.join(additional))
+        for name in ('PhotoCraft', 'WordCraft'):
+            if not Path('/Applications', name + '.app').is_dir():
+                fail('Die zu sichernde App fehlt: ' + name)
+        mail_data = json.loads(MAIL_CONFIG.read_text())
+        mail_images = sorted((local / RESTORE / 'MCP.AppleMail').glob('MCP Plugin Backup Finder *.sparseimage'))
+        if len(mail_images) != 1:
+            fail('Die bisherige Mail-Sicherung ist nicht eindeutig vorhanden.')
+
+    zips = old_codex_backups(local) if 'codex' in providers else []
+    if 'codex' in providers and not zips:
+        fail('Die bisherige Codex-Sicherung ist nicht eindeutig vorhanden.')
+
     if check_only:
         print('Voraussetzungen geprüft. Es wurden keine Daten verändert.')
         return
-    print('Bitte gib das Passwort für das verschlüsselte Mail-Backup ein.', flush=True)
-    password = secure_password()
-    print('Mail-Zugangsdaten werden aus dem Schlüsselbund gelesen …', flush=True)
-    entries = credentials(mail_data)
+
+    password = None
+    entries = None
+    if include_mcps:
+        print('Bitte gib das Passwort für das verschlüsselte Mail-Backup ein.', flush=True)
+        password = secure_password()
+        print('Mail-Zugangsdaten werden aus dem Schlüsselbund gelesen …', flush=True)
+        entries = credentials(mail_data)
+
     stamp = datetime.datetime.now(ZoneInfo('Europe/Vienna')).strftime('%Y-%m-%d %H-%M-%S')
-    zipname = 'codex sicherung ' + stamp + '.zip'
+    provider_zipnames = {}
+    if 'codex' in providers:
+        provider_zipnames['codex'] = 'codex sicherung ' + stamp + '.zip'
+    for provider in providers:
+        if provider in PROVIDER_SPECS:
+            provider_zipnames[provider] = f'{PROVIDER_SPECS[provider]["prefix"]} {stamp}.zip'
     imagename = 'MCP Plugin Backup Finder ' + stamp + '.sparseimage'
     stage_name = '.gemeinsame-sicherung-' + stamp
     stages = [base / stage_name for base in destinations]
     if any(p.exists() for p in stages):
         fail('Ein temporärer Sicherungsordner existiert bereits.')
-    if any((base / zipname).exists() or (base / RESTORE / 'MCP.AppleMail' / imagename).exists() for base in destinations):
+    for name in provider_zipnames.values():
+        if any((base / name).exists() for base in destinations):
+            fail('Eine Sicherung mit diesem Namen existiert bereits; nichts wird überschrieben.')
+    if include_mcps and any((base / RESTORE / 'MCP.AppleMail' / imagename).exists() for base in destinations):
         fail('Eine Sicherung mit diesem Namen existiert bereits; nichts wird überschrieben.')
     for p in stages:
         p.mkdir(mode=0o700)
     promotion_started = False
     completed = False
     try:
-        print('Erstelle Codex-Konfigurationssicherung.', flush=True)
-        build_codex(stages[0], zipname, zips[-1])
-        print('Erstelle verschlüsselte Mail-Sicherung.', flush=True)
-        build_mail(mail_images[0], stages[0] / imagename, server_root, password, mail_data, entries)
-        del password, entries, mail_data
-        for name in APPS:
-            print('Sichere ' + name + '.', flush=True)
-            build_app(stages[0], server_root, name)
+        if 'codex' in providers:
+            print('Erstelle Codex-Konfigurationssicherung.', flush=True)
+            build_codex(stages[0], provider_zipnames['codex'], zips[-1])
+        for provider in providers:
+            if provider in PROVIDER_SPECS:
+                spec = PROVIDER_SPECS[provider]
+                print(f'Erstelle {spec["label"]}-Konfigurationssicherung.', flush=True)
+                build_provider_zip(stages[0], provider_zipnames[provider], spec['root'], spec['items'])
+        if include_mcps:
+            print('Erstelle verschlüsselte Mail-Sicherung.', flush=True)
+            build_mail(mail_images[0], stages[0] / imagename, server_root, password, mail_data, entries)
+            del password, entries, mail_data
+            for name in APPS:
+                print('Sichere ' + name + '.', flush=True)
+                build_app(stages[0], server_root, name)
         if len(stages) == 2:
             for item in stages[0].iterdir():
                 if not item.is_file():
@@ -320,36 +489,49 @@ def main(check_only=False):
             print('Alle neuen Sicherungen sind an beiden Orten geprüft und identisch.', flush=True)
         # Erst nach der Prüfung der neuen Sicherung alte Sicherungen rotieren.
         promotion_started = True
-        for name in ['AppleMail'] + APPS:
+        if include_mcps:
+            for name in ['AppleMail'] + APPS:
+                for base, stage in zip(destinations, stages):
+                    folder = base / RESTORE / ('MCP.' + name)
+                    previous = folder / 'Vorherige Sicherung'
+                    if previous.exists():
+                        shutil.rmtree(previous)
+                    previous.mkdir()
+                    docs = ['ANLEITUNG.md', 'mcp-server-start'] + (['MCP Wiederherstellen.command', 'wiederherstellen.mjs', 'keychain.swift'] if name == 'AppleMail' else ['Wiederherstellen.command'])
+                    for doc in docs:
+                        if not (folder / doc).is_file():
+                            fail('Wiederherstellungsdatei fehlt: ' + name)
+                        shutil.copy2(folder / doc, previous / doc)
+                    if name == 'AppleMail':
+                        current = list(folder.glob('MCP Plugin Backup Finder *.sparseimage'))
+                        if len(current) != 1:
+                            fail('Aktuelles Mail-Backup ist nicht eindeutig.')
+                        shutil.move(str(current[0]), str(previous / current[0].name))
+                        shutil.move(str(stage / imagename), str(folder / imagename))
+                    else:
+                        for suffix in ('.tar.gz', '.sha256'):
+                            f = name + suffix
+                            shutil.move(str(folder / f), str(previous / f))
+                            shutil.move(str(stage / f), str(folder / f))
+        for provider, filename in provider_zipnames.items():
             for base, stage in zip(destinations, stages):
-                folder = base / RESTORE / ('MCP.' + name)
-                previous = folder / 'Vorherige Sicherung'
-                if previous.exists():
-                    shutil.rmtree(previous)
-                previous.mkdir()
-                docs = ['ANLEITUNG.md', 'mcp-server-start'] + (['MCP Wiederherstellen.command', 'wiederherstellen.mjs', 'keychain.swift'] if name == 'AppleMail' else ['Wiederherstellen.command'])
-                for doc in docs:
-                    if not (folder / doc).is_file():
-                        fail('Wiederherstellungsdatei fehlt: ' + name)
-                    shutil.copy2(folder / doc, previous / doc)
-                if name == 'AppleMail':
-                    current = list(folder.glob('MCP Plugin Backup Finder *.sparseimage'))
-                    if len(current) != 1:
-                        fail('Aktuelles Mail-Backup ist nicht eindeutig.')
-                    shutil.move(str(current[0]), str(previous / current[0].name))
-                    shutil.move(str(stage / imagename), str(folder / imagename))
+                shutil.move(str(stage / filename), str(base / filename))
+            for base in destinations:
+                if provider == 'codex':
+                    for old in old_codex_backups(base)[:-2]:
+                        old.unlink()
                 else:
-                    for suffix in ('.tar.gz', '.sha256'):
-                        f = name + suffix
-                        shutil.move(str(folder / f), str(previous / f))
-                        shutil.move(str(stage / f), str(folder / f))
-        for base, stage in zip(destinations, stages):
-            shutil.move(str(stage / zipname), str(base / zipname))
-        for base in destinations:
-            for old in old_codex_backups(base)[:-2]:
-                old.unlink()
+                    spec = PROVIDER_SPECS[provider]
+                    for old in old_provider_backups(base, spec['prefix'], spec['markers'])[:-2]:
+                        old.unlink()
         completed = True
-        print('Fertig: Codex und alle vier MCPs sind gesichert.', flush=True)
+        summary = [
+            'Codex' if p == 'codex' else PROVIDER_SPECS[p]['label']
+            for p in providers
+        ]
+        if include_mcps:
+            summary.append('alle vier MCPs')
+        print('Fertig: Gesichert wurden ' + ', '.join(summary) + '.', flush=True)
     finally:
         # Niemals ein eventuell noch eingebundenes verschlüsseltes Volume entfernen.
         info = subprocess.run(['/usr/bin/hdiutil', 'info'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
