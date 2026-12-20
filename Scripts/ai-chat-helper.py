@@ -295,29 +295,50 @@ def restore_antigravity(source_path):
             'note': 'Der Chat ist bereits vorhanden. Antigravity bei Bedarf neu starten.',
         }
 
-    conv_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.agy-restore-', dir=conv_dir) as tmp:
-        stage_db = Path(tmp) / target_db.name
-        shutil.copy2(db_file, stage_db)
-        if not sqlite_integrity_ok(stage_db):
-            fail('Die kopierte Antigravity-Datenbank ist beschädigt.')
-        os.rename(stage_db, target_db)
+    created = []
+    try:
+        annotation_src = source / 'annotations.pbtxt'
+        if annotation_src.is_file() and not annotation_src.is_symlink():
+            ann_dir = AGY_DIR / 'annotations'
+            ann_dir.mkdir(parents=True, exist_ok=True)
+            ann_dst = ann_dir / f'{cid}.pbtxt'
+            if not os.path.lexists(ann_dst):
+                with tempfile.TemporaryDirectory(prefix='.agy-restore-', dir=ann_dir) as tmp:
+                    stage_ann = Path(tmp) / ann_dst.name
+                    shutil.copy2(annotation_src, stage_ann)
+                    os.rename(stage_ann, ann_dst)
+                created.append(ann_dst)
 
-    annotation_src = source / 'annotations.pbtxt'
-    if annotation_src.is_file() and not annotation_src.is_symlink():
-        ann_dir = AGY_DIR / 'annotations'
-        ann_dir.mkdir(parents=True, exist_ok=True)
-        ann_dst = ann_dir / f'{cid}.pbtxt'
-        if not os.path.lexists(ann_dst):
-            shutil.copy2(annotation_src, ann_dst)
+        brain_src = source / 'brain'
+        if brain_src.is_dir() and not brain_src.is_symlink():
+            brain_dir = AGY_DIR / 'brain'
+            brain_dir.mkdir(parents=True, exist_ok=True)
+            brain_dst = brain_dir / cid
+            if not os.path.lexists(brain_dst):
+                with tempfile.TemporaryDirectory(prefix='.agy-restore-', dir=brain_dir) as tmp:
+                    stage_brain = Path(tmp) / brain_dst.name
+                    shutil.copytree(brain_src, stage_brain, symlinks=True)
+                    os.rename(stage_brain, brain_dst)
+                created.append(brain_dst)
 
-    brain_src = source / 'brain'
-    if brain_src.is_dir() and not brain_src.is_symlink():
-        brain_dir = AGY_DIR / 'brain'
-        brain_dir.mkdir(parents=True, exist_ok=True)
-        brain_dst = brain_dir / cid
-        if not os.path.lexists(brain_dst):
-            shutil.copytree(brain_src, brain_dst, symlinks=True)
+        conv_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='.agy-restore-', dir=conv_dir) as tmp:
+            stage_db = Path(tmp) / target_db.name
+            shutil.copy2(db_file, stage_db)
+            if not sqlite_integrity_ok(stage_db):
+                fail('Die kopierte Antigravity-Datenbank ist beschädigt.')
+            os.rename(stage_db, target_db)
+        created.append(target_db)
+    except BaseException:
+        for path in reversed(created):
+            try:
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                elif os.path.lexists(path):
+                    path.unlink()
+            except OSError:
+                pass
+        raise
 
     return {
         'id': cid,
@@ -413,6 +434,13 @@ def list_claude():
     return chats
 
 
+def _encode_claude_project_dir(cwd):
+    if not cwd or not str(cwd).strip():
+        return 'imported'
+    encoded = re.sub(r'[^A-Za-z0-9-]', '-', str(cwd).strip())
+    return encoded or 'imported'
+
+
 def backup_claude(source_file, dest_dir, include_markdown):
     src = Path(source_file).expanduser().resolve()
     if not src.is_file() or src.suffix != '.jsonl':
@@ -427,7 +455,7 @@ def backup_claude(source_file, dest_dir, include_markdown):
     try:
         rel_project_dir = src.parent.relative_to(CLAUDE_PROJECTS.resolve()).as_posix()
     except ValueError:
-        rel_project_dir = slugify(Path(cwd).name if cwd else 'imported', 'imported')
+        rel_project_dir = _encode_claude_project_dir(cwd)
 
     stamp = datetime.datetime.now().strftime('%Y-%m-%d')
     folder_name = f'{stamp}-{slugify(title, "claude-chat")}-{sid[:8]}'
@@ -480,11 +508,28 @@ def restore_claude(source_path):
             fail('Die Claude-Sitzungsdatei fehlt im Sicherungsordner.')
     elif source.is_file() and source.suffix == '.jsonl':
         src_file = source
-        sid, cwd, _, _, messages = _parse_claude_jsonl(src_file)
-        if not messages:
-            fail('Die Datei enthält keine erkennbaren Claude-Nachrichten.')
-        filename = src_file.name
-        rel_dir = slugify(Path(cwd).name if cwd else 'imported', 'imported')
+        sibling_manifest = source.parent / CLAUDE_MANIFEST
+        used_manifest = False
+        if sibling_manifest.is_file():
+            try:
+                manifest = json.loads(sibling_manifest.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                manifest = None
+            if isinstance(manifest, dict) and str(manifest.get('filename') or '').strip() == source.name:
+                filename = source.name
+                rel_dir = str(manifest.get('relativeProjectDir') or 'imported').strip()
+                sid = str(manifest.get('id') or '').strip()
+                if '/' in filename or '..' in rel_dir.split('/'):
+                    fail('Das Claude-Sicherungs-Manifest ist ungültig.')
+                used_manifest = True
+        if not used_manifest:
+            sid, cwd, _, _, messages = _parse_claude_jsonl(src_file)
+            if not messages:
+                fail('Die Datei enthält keine erkennbaren Claude-Nachrichten.')
+            filename = src_file.name
+            rel_dir = _encode_claude_project_dir(cwd)
+            if '/' in rel_dir or '..' in rel_dir.split('/'):
+                fail('Ungültiger Projektordner aus der Claude-Sitzungsdatei.')
     else:
         fail('Bitte einen Claude-Sicherungsordner oder eine .jsonl-Datei auswählen.')
 
