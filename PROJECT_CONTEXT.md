@@ -4,7 +4,7 @@ Agent Restore (formerly Codex Restore) is a SwiftUI interface for a macOS backup
 
 The repository is hosted at [github.com/Schrotty74/agent-restore](https://github.com/Schrotty74/agent-restore) and contains the UI, icon sources, scripts, and recovery instructions. Backup archives and machine-specific configuration belong in the user's chosen backup folders.
 
-The latest published release is [v1.2](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) (still under the previous name Codex Restore). Beta `1.3-beta.1` (build `4`) is built locally on `main` with multi-AI support and the rename to Agent Restore.
+The latest stable release is [v1.2](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) (under the previous name Codex Restore). Beta [v1.3-beta.1](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.1) (build 4) is published as a GitHub pre-release with multi-AI support and the rename to Agent Restore.
 
 - **Setup backups (`KI & MCPs` tab):** Separate checkboxes select Codex, Antigravity, Claude, and MCPs. Each provider writes its own ZIP (`codex sicherung`, `antigravity sicherung`, `claude sicherung`). Cookies, tokens, and caches are excluded.
 - **Restore (`KI-Wiederherstellung`):** Detects Codex, Antigravity, and Claude ZIPs automatically. For Antigravity, skills inside plugins are listed individually under **Skills**.
