@@ -137,6 +137,18 @@ def _agy_summary_map():
             tmp.cleanup()
 
 
+def _agy_is_archived(cid):
+    annotation = AGY_DIR / 'annotations' / f'{cid}.pbtxt'
+    if not annotation.is_file() or annotation.is_symlink():
+        return False
+    try:
+        raw = annotation.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return False
+    stripped = re.sub(r'"(?:\\.|[^"\\])*"', '""', raw)
+    return bool(re.search(r'(?:^|\s)archived\s*:\s*true(?:\s|$)', stripped))
+
+
 def list_antigravity():
     conv_dir = AGY_DIR / 'conversations'
     if not conv_dir.is_dir():
@@ -161,7 +173,7 @@ def list_antigravity():
             'title': title,
             'project': info.get('workspace', ''),
             'date': info.get('date') or mtime,
-            'isArchived': False,
+            'isArchived': _agy_is_archived(cid),
             'sourcePath': str(db_file),
         })
     chats.sort(key=lambda c: c['date'], reverse=True)
@@ -256,6 +268,7 @@ def backup_antigravity(cid, dest_dir, include_markdown):
             'title': title,
             'project': project,
             'date': date_str,
+            'isArchived': _agy_is_archived(cid),
         }
         (target / AGY_MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
         if include_markdown:

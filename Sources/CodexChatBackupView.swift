@@ -107,7 +107,7 @@ struct CodexChatBackupView: View {
                     .disabled(selectedChat == nil || saving)
                 }
                 Menu("Sammelsicherung") {
-                    if provider == .codex {
+                    if provider.supportsArchivedChats {
                         Button("Alle aktiven Chats sichern …") {
                             chooseDestination(for: active, group: .active)
                         }
@@ -164,7 +164,7 @@ struct CodexChatBackupView: View {
         case .loaded where chats.isEmpty:
             ContentUnavailableView("Keine passenden Chats", systemImage: "magnifyingglass")
         case .loaded:
-            if provider == .codex {
+            if provider.supportsArchivedChats {
                 List(selection: $selection) {
                     chatSection("Aktive Chats", chats.filter { !$0.isArchived })
                     chatSection("Archivierte Chats", chats.filter(\.isArchived))

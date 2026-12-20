@@ -31,6 +31,13 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    var supportsArchivedChats: Bool {
+        switch self {
+        case .codex, .antigravity: true
+        case .claude: false
+        }
+    }
+
     var isInstalledLocally: Bool {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
