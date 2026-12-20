@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3-beta.2
+
+- Roll back partially restored Antigravity chat files (`annotations.pbtxt`, `brain/`) if copying fails before `conversation.db` is placed, so retries do not falsely report the chat as already present.
+- Encode full `cwd` project paths when restoring loose Claude `.jsonl` sessions without a manifest, and read sibling `claude-chat-backup.json` manifests when a `.jsonl` inside a backup folder is selected.
+- Extend Xcode Humanizer symlink backup and restoration to Google Antigravity (including plugin skills) and Claude while keeping existing Codex archives backward-compatible.
+- Sync the Terminal launcher (`Alle Codex- und MCP-Backups.command`) with the app's provider and MCP checkboxes, support MCP-only runs with empty `CODEX_RESTORE_PROVIDERS`, and fix the remaining "Codex Restore" label in the Codex Monitor error message.
+
 ## 1.3-beta.1
 
 - Renamed the app to **Agent Restore** while keeping the bundle identifier (`io.github.schrotty74.codexrestore`) so existing preferences and backup folders remain intact.
