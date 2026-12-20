@@ -33,6 +33,35 @@ if [ -z "$local_folder" ]; then
     exit 1
 fi
 
+if [ "${CODEX_RESTORE_PROVIDERS+x}" != x ]; then
+    has_provider_prefs=0
+    provider_list=''
+    for pair in 'backupIncludeCodex:codex' 'backupIncludeAntigravity:antigravity' 'backupIncludeClaude:claude'; do
+        pref_key=${pair%%:*}
+        provider_name=${pair#*:}
+        if pref_val=$(/usr/bin/defaults read "$domain" "$pref_key" 2>/dev/null); then
+            has_provider_prefs=1
+            if [ "$pref_val" = '1' ]; then
+                if [ -n "$provider_list" ]; then
+                    provider_list="$provider_list,$provider_name"
+                else
+                    provider_list="$provider_name"
+                fi
+            fi
+        fi
+    done
+    if [ "$has_provider_prefs" -eq 1 ]; then
+        export CODEX_RESTORE_PROVIDERS="$provider_list"
+    fi
+fi
+if [ "${CODEX_RESTORE_INCLUDE_MCPS+x}" != x ]; then
+    if mcp_pref=$(/usr/bin/defaults read "$domain" backupIncludeMCPs 2>/dev/null); then
+        if [ "$mcp_pref" = '0' ] || [ "$mcp_pref" = '1' ]; then
+            export CODEX_RESTORE_INCLUDE_MCPS="$mcp_pref"
+        fi
+    fi
+fi
+
 CODEX_RESTORE_LOCAL="${local_folder%/MCP-Wiederherstellung}" \
 CODEX_RESTORE_CLOUD="${second_folder%/MCP-Wiederherstellung}" \
 python3 -u "$backup_script" "$@"

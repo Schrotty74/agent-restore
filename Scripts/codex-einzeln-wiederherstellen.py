@@ -74,7 +74,7 @@ def install_monitor():
     # Run only the copy from Codex Restore, never code supplied by a backup ZIP.
     bundled = Path(__file__).resolve().parents[2] / 'Helpers' / Path(MONITOR_APP).name
     if not bundled.is_dir():
-        raise ValueError('Diese Ausgabe von Codex Restore enthält keine Codex-Monitor-App.')
+        raise ValueError('Diese Ausgabe von Agent Restore enthält keine Codex-Monitor-App.')
     home = Path.home().resolve()
     dest = home / MONITOR_APP
     parent = dest.parent

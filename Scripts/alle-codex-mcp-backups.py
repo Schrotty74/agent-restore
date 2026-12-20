@@ -354,8 +354,8 @@ def main(check_only=False):
             fail('Die Sicherungsordner müssen verschieden sein und dürfen nicht ineinander liegen.')
         destinations.append(secondary)
 
-    raw_providers = os.environ.get('CODEX_RESTORE_PROVIDERS', '').strip()
-    if raw_providers:
+    if 'CODEX_RESTORE_PROVIDERS' in os.environ:
+        raw_providers = os.environ.get('CODEX_RESTORE_PROVIDERS', '').strip()
         providers = []
         for entry in raw_providers.split(','):
             name = entry.strip().lower()
