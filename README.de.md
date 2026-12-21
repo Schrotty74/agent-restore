@@ -15,7 +15,7 @@ Die technische Bundle-ID (`io.github.schrotty74.codexrestore`) bleibt unverände
 - **Lokale Chats sichern:** Sichere einen einzelnen Chat oder mehrere Chats aus Codex, Google Antigravity oder Claude Code. Bei Codex und Antigravity kannst du aktive und archivierte Chats getrennt sichern. Eine lesbare Markdown-Kopie ist optional.
 - **Einzelne Chats wiederherstellen:** Ein vorhandener Chat mit derselben ID wird nicht überschrieben. Cloud-Chats aus Claude.ai sind nicht enthalten.
 - **Sicherungsziele:** Wähle einen lokalen Ordner und bei Bedarf ein zweites Ziel. Die App vergleicht neue Kopien per SHA-256, bevor sie ältere Sicherungen ablöst.
-- **MCP-Wiederherstellung und Codex Monitor:** Sichere Apple Mail, PhotoCraft, WordCraft und Pixelmator Pro oder starte die zugehörigen Wiederherstellungswerkzeuge, wenn die MCP-Sicherung eingerichtet ist. Codex Monitor lässt sich auch separat über seinen eigenen Reiter installieren.
+- **MCP-Wiederherstellung:** Sichere Apple Mail, PhotoCraft, WordCraft und Pixelmator Pro oder starte die zugehörigen Wiederherstellungswerkzeuge, wenn die MCP-Sicherung eingerichtet ist.
 
 ## Installation
 
@@ -47,7 +47,6 @@ Für den MCP-Teil aktualisiert der Sicherungslauf eine bestehende Einrichtung. J
 
 - Unter **KI-Wiederherstellung** wählst du ein vorhandenes ZIP von Codex, Google Antigravity oder Claude. Die App erkennt den Anbieter automatisch. Du kannst einzelne Dateien, Skills oder Plugins oder alle enthaltenen Bestandteile wiederherstellen. Bei Antigravity werden auch Skills aus Plugins (etwa `Migrated Codex Settings`, `Firebase`, `Google Calendar`) einzeln im Reiter **Skills** angezeigt. Vorhandene Dateien oder Ordner werden vor dem Ersetzen gesichert.
 - Sicherungen für Codex, Antigravity und Claude erfassen vorhandene Xcode-Verknüpfungen zum englischen und deutschen Humanizer. **Alles wiederherstellen** legt diese Verknüpfungen neu an, wenn die zugehörigen Skills wiederhergestellt werden.
-- Wenn Codex Monitor im Programmeordner deines Benutzerordners installiert ist, sichert das Codex-ZIP auch die Hintergrund-App. Im Reiter **Codex Monitor** (bei Codex-ZIPs oder ohne geöffnetes Archiv) kannst du die mitgelieferte App auch ohne ZIP installieren und bei macOS anmelden. Falls macOS eine Freigabe verlangt, aktiviere **Codex Monitor** unter **Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen → Hintergrundaktivität von Apps**.
 - Unter **MCP-Wiederherstellung** öffnet die App das gewählte Skript im Terminal. Sie sucht zuerst im ersten und dann im zweiten Sicherungsordner. Starter, Hilfsdateien und Archiv gehören in denselben Ordner. Die [MCP-Anleitungen](MCP-Wiederherstellung/MCP-Server-Ort.md) nennen die Voraussetzungen, etwa Node.js, Xcode Command Line Tools, Anmeldung in Apple Mail und macOS-Berechtigungen.
 - Mit **MCP-Server-Ort ändern …** wählst du über den installierten Starthelfer einen anderen gemeinsamen Server-Ordner aus. Starte die genutzten KI-Apps anschließend neu.
 
