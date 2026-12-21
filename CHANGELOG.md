@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3-beta.3
+
+- Split Google Antigravity chats into **Aktive Chats** and **Archivierte Chats** (including separate batch backups) by reading `archived:true` from `annotations/*.pbtxt`.
+- Apply the selected app theme (System, Glass, Ivory, or Autumn) to **KI-Chats sichern** and **KI-Chat wiederherstellen**, matching the main and setup-restore windows.
+- Show the latest modification date for Codex chats instead of older `session_index.jsonl` timestamps, and keep the source modification date when unpacking `.jsonl.zst` chat backups.
+- Normalize internal symlinks inside backed-up directories (such as Codex plugin `latest` links) to relative paths during backup, and allow validated internal symlinks (plus legacy absolute internal links from older archives) during restore while continuing to block escaping symlinks and path traversal.
+- Keep enabled providers active in the Terminal launcher (`Alle Codex- und MCP-Backups.command`) when only individual checkboxes were changed in the app, and write all provider checkboxes explicitly when toggled.
+- Fix potential stdout/stderr pipe blocking in `AIChatStore`, batch multi-chat Antigravity and Claude backups into a single Python run, speed up Codex single-chat duplicate checks, and replace per-call `ISO8601DateFormatter` allocations with `Date.ISO8601FormatStyle`.
+- Harden the bundled MCP recovery templates (`MCP.PixelmatorPro/Wiederherstellen.command` and `MCP.AppleMail/wiederherstellen.mjs`), share provider path lists through `Scripts/backup_spec.py`, split `CodexBackup.swift` by responsibility, and add isolated unit tests in `Scripts/test_scripts.py`.
+
 ## 1.3-beta.2
 
 - Roll back partially restored Antigravity chat files (`annotations.pbtxt`, `brain/`) if copying fails before `conversation.db` is placed, so retries do not falsely report the chat as already present.

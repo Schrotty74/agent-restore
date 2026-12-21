@@ -9,6 +9,8 @@ struct CodexChatBackupView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("backupTheme") private var theme = BackupTheme.system
     @AppStorage("localBackupFolder") private var localBackupFolder = ""
     @State private var provider = AIProvider.codex
     @State private var chatList = ChatList.loading
@@ -19,6 +21,8 @@ struct CodexChatBackupView: View {
     @State private var saving = false
     @State private var saveError: String?
     @State private var savedFolder: URL?
+
+    private var palette: ThemePalette? { theme.palette(isDark: colorScheme == .dark) }
 
     private var allChats: [AIChat] {
         guard case let .loaded(chats) = chatList else { return [] }
@@ -48,6 +52,7 @@ struct CodexChatBackupView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .tint(palette?.tint ?? Color(nsColor: .controlAccentColor))
                 .labelsHidden()
                 .onChange(of: provider) {
                     selection = nil
@@ -73,10 +78,8 @@ struct CodexChatBackupView: View {
             }
             .padding(16)
             .disabled(saving)
-            Divider()
             chatListContent(chats)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
             VStack(alignment: .leading, spacing: 12) {
                 if let saveError {
                     Text(saveError)
@@ -98,6 +101,7 @@ struct CodexChatBackupView: View {
                     Spacer()
                     if saving { ProgressView().controlSize(.small).accessibilityLabel("Sicherung läuft") }
                     Button("Schließen") { dismiss() }
+                        .nativeRestoreGlass()
                         .keyboardShortcut(.cancelAction)
                         .disabled(saving)
                     Button("Sichern …") {
@@ -128,6 +132,7 @@ struct CodexChatBackupView: View {
             .padding(16)
         }
         .frame(minWidth: 560, minHeight: 380)
+        .backupWindowTheme(theme)
         .onChange(of: selection) {
             savedFolder = nil
             saveError = nil
@@ -169,11 +174,23 @@ struct CodexChatBackupView: View {
                     chatSection("Aktive Chats", chats.filter { !$0.isArchived })
                     chatSection("Archivierte Chats", chats.filter(\.isArchived))
                 }
+                .listStyle(.inset)
+                .alternatingRowBackgrounds(.disabled)
+                .scrollContentBackground(.hidden)
+                .themePanel(glass: false, dark: colorScheme == .dark, radius: 12, palette: palette)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 16)
                 .disabled(saving)
             } else {
                 List(selection: $selection) {
                     chatSection("Chats", chats)
                 }
+                .listStyle(.inset)
+                .alternatingRowBackgrounds(.disabled)
+                .scrollContentBackground(.hidden)
+                .themePanel(glass: false, dark: colorScheme == .dark, radius: 12, palette: palette)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 16)
                 .disabled(saving)
             }
         }

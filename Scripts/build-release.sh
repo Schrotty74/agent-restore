@@ -37,6 +37,7 @@ install -m 644 "$zstd/LICENSE" "$resources/Zstandard-LICENSE.txt"
 xcrun actool --compile "$resources" --app-icon CodexBackup --platform macosx \
     --minimum-deployment-target 14.0 --output-partial-info-plist "$output/icon-info.plist" \
     "$project/Sources/CodexBackup.icon"
+install -m 644 "$project/Scripts/backup_spec.py" "$resources/Scripts/backup_spec.py"
 for script in alle-codex-mcp-backups.py codex-einzeln-wiederherstellen.py ai-chat-helper.py; do
     install -m 755 "$project/Scripts/$script" "$resources/Scripts/$script"
 done

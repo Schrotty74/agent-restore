@@ -15,68 +15,24 @@ import zipfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from backup_spec import (
+    ALL_PROVIDERS,
+    CODEX_ITEMS,
+    MONITOR_APP,
+    PROVIDER_SPECS,
+    XCODE_LINKS_FILE,
+    XCODE_HUMANIZER_NAMES,
+    XCODE_SKILLS,
+    XCODE_SKILL_DIRS,
+)
+
 USER_HOME = Path.home()
 RESTORE = 'MCP-Wiederherstellung'
 SERVER_CONFIG = USER_HOME / '.config/mcp-server/root'
 MCP_START = USER_HOME / '.local/bin/mcp-server-start'
 MAIL_CONFIG = USER_HOME / '.config/macos-mcp/mail.json'
 GMAIL_CONFIG = USER_HOME / '.config/macos-mcp/gmail.json'
-CODEX_ITEMS = ['.codex/skills', '.codex/plugins', '.codex/config.toml', '.codex/AGENTS.md', '.codex/hooks.json', '.agents/.skill-lock.json']
-ANTIGRAVITY_ITEMS = [
-    '.gemini/GEMINI.md',
-    '.gemini/config/config.json',
-    '.gemini/config/mcp_config.json',
-    '.gemini/config/hooks.json',
-    '.gemini/config/skills.json',
-    '.gemini/config/plugins.json',
-    '.gemini/config/skills',
-    '.gemini/config/rules',
-    '.gemini/config/plugins',
-    '.gemini/config/projects',
-    '.gemini/config/sidecars',
-]
-CLAUDE_ITEMS = [
-    'Library/Application Support/Claude/claude_desktop_config.json',
-    'Library/Application Support/Claude/config.json',
-    'Library/Application Support/Claude/plugin-list',
-    'Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin',
-    '.claude/CLAUDE.md',
-    '.claude/settings.json',
-    '.claude/settings.local.json',
-    '.claude/skills',
-    '.claude/agents',
-    '.claude/commands',
-    '.claude/plugins',
-    '.claude/hooks',
-    '.claude.json',
-]
-PROVIDER_SPECS = {
-    'antigravity': {
-        'label': 'Google Antigravity',
-        'prefix': 'antigravity sicherung',
-        'root': 'antigravity sicherung',
-        'items': ANTIGRAVITY_ITEMS,
-        'markers': ('.gemini/',),
-    },
-    'claude': {
-        'label': 'Claude',
-        'prefix': 'claude sicherung',
-        'root': 'claude sicherung',
-        'items': CLAUDE_ITEMS,
-        'markers': ('.claude/', 'Library/Application Support/Claude/', '.claude.json'),
-    },
-}
-ALL_PROVIDERS = ('codex', 'antigravity', 'claude')
-MONITOR_APP = 'Applications/Codex Monitor.app'
-XCODE_SKILLS = 'Library/Developer/Xcode/CodingAssistant/codex/skills'
-XCODE_SKILL_DIRS = (
-    'Library/Developer/Xcode/CodingAssistant/codex/skills',
-    'Library/Developer/Xcode/CodingAssistant/claude/skills',
-    'Library/Developer/Xcode/CodingAssistant/gemini/.gemini/skills',
-)
-XCODE_LINKS_FILE = 'xcode-skill-links.json'
 APPS = ['PhotoCraft', 'WordCraft', 'PixelmatorPro']
-ZIP_RE = re.compile(r'^codex sicherung(?: (\d{4}-\d{2}-\d{2} \d{2}-\d{2}(?:-\d{2})?))?\.zip$')
 STAMP_RE_TEMPLATE = r'^{prefix}(?: (\d{{4}}-\d{{2}}-\d{{2}} \d{{2}}-\d{{2}}(?:-\d{{2}})?))?\.zip$'
 
 
@@ -202,7 +158,7 @@ def provider_skill_candidates(provider, name):
 def xcode_humanizer_links(provider='codex'):
     found = []
     for xcode_dir in XCODE_SKILL_DIRS:
-        for name in ('humanizer', 'humanizer-de'):
+        for name in XCODE_HUMANIZER_NAMES:
             link = USER_HOME / xcode_dir / name
             if not (link.is_symlink() and link.is_dir()):
                 continue
@@ -225,19 +181,64 @@ def xcode_humanizer_links(provider='codex'):
     return found
 
 
+BACKUP_IGNORE = shutil.ignore_patterns('.DS_Store', '__pycache__')
+
+
+def _normalize_internal_symlinks(source, target):
+    source_root = source.resolve()
+    for dirpath, dirnames, filenames in os.walk(target, followlinks=False):
+        current_dir = Path(dirpath)
+        for entry_name in dirnames + filenames:
+            staged_link = current_dir / entry_name
+            if not staged_link.is_symlink():
+                continue
+            rel = staged_link.relative_to(target)
+            src_link = source / rel
+            if not src_link.is_symlink():
+                continue
+            try:
+                resolved_target = src_link.resolve(strict=False)
+            except OSError:
+                continue
+            if resolved_target.is_relative_to(source_root) and resolved_target != source_root:
+                rel_target = os.path.relpath(resolved_target, src_link.parent.resolve())
+                staged_link.unlink()
+                staged_link.symlink_to(rel_target)
+
+
+def _copy_item_tree(source, target, ignore=BACKUP_IGNORE):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source.is_dir() and not source.is_symlink():
+        shutil.copytree(source, target, symlinks=True, ignore=ignore)
+        _normalize_internal_symlinks(source, target)
+    else:
+        shutil.copy2(source, target, follow_symlinks=False)
+
+
+def _pack_and_verify_zip(folder, output, root_name, required_items, error_label, extra_required=()):
+    run(['/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(folder), str(output)])
+    with zipfile.ZipFile(output) as archive:
+        bad = archive.testzip()
+        if bad:
+            fail(f'Die Sicherung {error_label} ist beschädigt.')
+        names = archive.namelist()
+        for rel_path, message in extra_required:
+            if rel_path not in names:
+                fail(message)
+        for item in required_items:
+            prefix = root_name + '/' + item
+            if not any(n == prefix or n.startswith(prefix + '/') for n in names):
+                fail(f'Ein Bestandteil fehlt im Archiv {error_label}: {item}')
+    return output
+
+
 def build_codex(stage, name, old_zip):
     # Isoliertes Arbeitsverzeichnis mit 0700; enthält dieselben Daten wie das bewusst unverschlüsselte Codex-Backup.
     with tempfile.TemporaryDirectory(prefix='codex-sicherung-') as temp:
         folder = Path(temp) / 'codex sicherung'
         folder.mkdir(mode=0o700)
         for item in CODEX_ITEMS:
-            source = USER_HOME / item
-            target = folder / item
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if source.is_dir():
-                shutil.copytree(source, target, symlinks=True)
-            else:
-                shutil.copy2(source, target, follow_symlinks=False)
+            _copy_item_tree(USER_HOME / item, folder / item)
         links = xcode_humanizer_links()
         if links:
             (folder / XCODE_LINKS_FILE).write_text(json.dumps(links), encoding='utf-8')
@@ -249,20 +250,11 @@ def build_codex(stage, name, old_zip):
             docs = [n for n in archive.namelist() if n.startswith('codex sicherung/') and '/' not in n[len('codex sicherung/'):] and 'wiederherstell' in n.lower() and not n.endswith('/')]
             for doc in docs:
                 (folder / Path(doc).name).write_bytes(archive.read(doc))
-        output = stage / name
-        run(['/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(folder), str(output)])
-    with zipfile.ZipFile(output) as archive:
-        bad = archive.testzip()
-        if bad:
-            fail('Die Codex-ZIP ist beschädigt.')
-        names = archive.namelist()
-        if has_monitor and 'codex sicherung/' + MONITOR_APP + '/Contents/Info.plist' not in names:
-            fail('Die Codex-Monitor-App fehlt im ZIP.')
-        for item in CODEX_ITEMS:
-            prefix = 'codex sicherung/' + item
-            if not any(n == prefix or n.startswith(prefix + '/') for n in names):
-                fail('Ein erforderlicher Codex-Bestandteil fehlt im ZIP.')
-    return output
+        extra_required = (
+            [('codex sicherung/' + MONITOR_APP + '/Contents/Info.plist', 'Die Codex-Monitor-App fehlt im ZIP.')]
+            if has_monitor else []
+        )
+        return _pack_and_verify_zip(folder, stage / name, 'codex sicherung', CODEX_ITEMS, name, extra_required)
 
 
 def provider_has_local_data(provider):
@@ -273,7 +265,6 @@ def provider_has_local_data(provider):
 
 
 def build_provider_zip(stage, filename, root_name, items, provider=None):
-    ignore = shutil.ignore_patterns('.DS_Store', 'node_modules', '__pycache__')
     copied = []
     with tempfile.TemporaryDirectory(prefix='ki-sicherung-') as temp:
         folder = Path(temp) / root_name
@@ -282,12 +273,7 @@ def build_provider_zip(stage, filename, root_name, items, provider=None):
             source = USER_HOME / item
             if not source.exists() and not source.is_symlink():
                 continue
-            target = folder / item
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if source.is_dir() and not source.is_symlink():
-                shutil.copytree(source, target, symlinks=True, ignore=ignore)
-            else:
-                shutil.copy2(source, target, follow_symlinks=False)
+            _copy_item_tree(source, folder / item)
             copied.append(item)
         if not copied:
             fail(f'Keine vorhandenen Konfigurationsdateien für „{root_name}“ gefunden.')
@@ -295,21 +281,10 @@ def build_provider_zip(stage, filename, root_name, items, provider=None):
             links = xcode_humanizer_links(provider)
             if links:
                 (folder / XCODE_LINKS_FILE).write_text(json.dumps(links), encoding='utf-8')
-        output = stage / filename
-        run(['/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(folder), str(output)])
-    with zipfile.ZipFile(output) as archive:
-        bad = archive.testzip()
-        if bad:
-            fail(f'Die Sicherung {filename} ist beschädigt.')
-        names = archive.namelist()
-        for item in copied:
-            prefix = root_name + '/' + item
-            if not any(n == prefix or n.startswith(prefix + '/') for n in names):
-                fail(f'Ein Bestandteil fehlt im Archiv {filename}: {item}')
-    return output
+        return _pack_and_verify_zip(folder, stage / filename, root_name, copied, filename)
 
 
-def old_provider_backups(directory, prefix, markers):
+def old_provider_backups(directory, prefix, markers, entry_check=None):
     pattern = re.compile(STAMP_RE_TEMPLATE.format(prefix=re.escape(prefix)))
     found = []
     for p in directory.iterdir():
@@ -319,12 +294,16 @@ def old_provider_backups(directory, prefix, markers):
         try:
             with zipfile.ZipFile(p) as z:
                 names = z.namelist()
-                root_prefix = prefix + '/'
-                if not any(
-                    any(n == root_prefix + m or n.startswith(root_prefix + m) for m in markers)
-                    for n in names
-                ):
-                    continue
+                if entry_check is not None:
+                    if not entry_check(names):
+                        continue
+                else:
+                    root_prefix = prefix + '/'
+                    if not any(
+                        any(n == root_prefix + m or n.startswith(root_prefix + m) for m in markers)
+                        for n in names
+                    ):
+                        continue
             stamp = p.stat().st_mtime if not match[1] else datetime.datetime.strptime(
                 match[1], '%Y-%m-%d %H-%M' if len(match[1]) == 16 else '%Y-%m-%d %H-%M-%S'
             ).replace(tzinfo=ZoneInfo('Europe/Vienna')).timestamp()
@@ -352,22 +331,16 @@ def build_app(stage, server_root, name):
     return dest
 
 
+def _is_codex_backup_archive(names):
+    return any(
+        n == 'codex sicherung/.codex/AGENTS.md'
+        or re.fullmatch(r'codex sicherung/Users/[^/]+/\.codex/AGENTS\.md', n)
+        for n in names
+    )
+
+
 def old_codex_backups(directory):
-    found = []
-    for p in directory.iterdir():
-        match = ZIP_RE.fullmatch(p.name)
-        if not match or not p.is_file() or p.is_symlink():
-            continue
-        try:
-            with zipfile.ZipFile(p) as z:
-                names = z.namelist()
-                if not any(n == 'codex sicherung/.codex/AGENTS.md' or re.fullmatch(r'codex sicherung/Users/[^/]+/\.codex/AGENTS\.md', n) for n in names):
-                    continue
-            stamp = p.stat().st_mtime if not match[1] else datetime.datetime.strptime(match[1], '%Y-%m-%d %H-%M' if len(match[1]) == 16 else '%Y-%m-%d %H-%M-%S').replace(tzinfo=ZoneInfo('Europe/Vienna')).timestamp()
-            found.append((stamp, p))
-        except (OSError, ValueError, zipfile.BadZipFile):
-            continue
-    return [p for _, p in sorted(found)]
+    return old_provider_backups(directory, 'codex sicherung', ('.codex/',), entry_check=_is_codex_backup_archive)
 
 
 def valid_previous(folder, name):

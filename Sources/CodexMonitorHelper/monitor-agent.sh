@@ -48,7 +48,7 @@ while true; do
             python3 "$scripts/context_token_injector.py" --port "$port" --quiet || true
         fi
     elif [[ "${1:-}" == "--check" ]]; then
-        printf '%s\n' 'Codex Monitor plugin not installed.' >&2
+        printf '%s\n' 'Codex-Monitor-Plugin ist nicht installiert.' >&2
         exit 1
     fi
     sleep 5

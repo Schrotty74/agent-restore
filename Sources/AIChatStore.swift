@@ -71,11 +71,10 @@ enum AIChatStore {
     }
 
     private static func parseDate(_ raw: String) -> Date {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let parsed = formatter.date(from: raw) { return parsed }
-        formatter.formatOptions = [.withInternetDateTime]
-        if let parsed = formatter.date(from: raw) { return parsed }
+        let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        if let parsed = try? fractional.parse(raw) { return parsed }
+        let plain = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
+        if let parsed = try? plain.parse(raw) { return parsed }
         return .distantPast
     }
 
@@ -91,8 +90,20 @@ enum AIChatStore {
         process.standardOutput = outPipe
         process.standardError = errPipe
         try process.run()
-        let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+        var outData = Data()
+        var errData = Data()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+        group.wait()
         process.waitUntilExit()
         guard process.terminationReason == .exit && process.terminationStatus == 0 else {
             let message = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -163,7 +174,13 @@ enum AIChatStore {
             targetRoot = destination
         }
 
-        for chat in chats {
+        if chats.count > 1 {
+            var args = ["backup-batch", provider.rawValue, targetRoot.path]
+            if includeMarkdown { args.append("--markdown") }
+            args.append("--")
+            args.append(contentsOf: chats.map { provider == .antigravity ? $0.id : $0.sourceURL.path })
+            _ = try runHelper(args)
+        } else if let chat = chats.first {
             let reference = provider == .antigravity ? chat.id : chat.sourceURL.path
             var args = ["backup", provider.rawValue, reference, targetRoot.path]
             if includeMarkdown { args.append("--markdown") }

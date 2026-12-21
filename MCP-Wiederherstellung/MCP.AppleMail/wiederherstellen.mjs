@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +24,7 @@ try {
  run('/usr/bin/xcrun', ['--find', 'swiftc']);
  const codexCandidates = ['codex', '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'];
  const codex = codexCandidates.find(c => spawnSync(c, ['--version'], {stdio:'ignore'}).status === 0);
- if (!codex) throw new Error('Codex muss installiert und ausführbar sein.');
+ if (!codex) console.log('Codex wurde nicht gefunden. Der Mail-MCP wird trotzdem wiederhergestellt; die Codex-Registrierung wird übersprungen.');
  const images = readdirSync(here).filter(n => /^MCP Plugin Backup Finder .*\.sparseimage$/.test(n)).sort();
  if (!images.length) throw new Error('Das korrigierte MCP-Backup muss im selben Ordner wie der Installer liegen.');
  const image = join(here, images.at(-1));
@@ -62,7 +62,7 @@ try {
  } else if (!existsSync(join(root,'dist','index.js')) || !existsSync(join(root,'bin','run.cjs'))) throw new Error('Am Installationsort liegt bereits ein unvollständiger oder anderer MCP. Nichts wurde überschrieben.');
  mkdirSync(config,{recursive:true,mode:0o700});
  const destMail = join(config,'mail.json');
- if (!existsSync(destMail)) { copyFileSync(mailPath,destMail,1); } else { console.log('Vorhandene Mailkonfiguration bleibt erhalten.'); }
+ if (!existsSync(destMail)) { copyFileSync(mailPath,destMail,1); chmodSync(destMail,0o600); } else { console.log('Vorhandene Mailkonfiguration bleibt erhalten.'); }
  if (existsSync(destMail)) {
   const actual = JSON.parse(readFileSync(destMail,'utf8')).accounts;
   const allowed = new Set(actual.flatMap(a => [a.imap.auth,a.smtp.auth].map(x => JSON.stringify([x.keychainService,x.keychainAccount]))));
@@ -75,19 +75,23 @@ try {
   const r=spawnSync(process.execPath,[join(root,'scripts','configure-gmail.mjs')],{cwd:root,env:{...process.env,MACOS_MCP_GMAIL_CONFIG:gmailFile},stdio:'inherit'});
   if (r.status!==0) console.log('Gmail-Zuordnung noch offen: Apple Mail anmelden und Anleitung beachten.');
  }
- mkdirSync(codexDir,{recursive:true,mode:0o700});
- const existing=existsSync(configToml)?readFileSync(configToml,'utf8'):'';
- const alreadyRegistered = spawnSync(codex,['mcp','get','macos-mcp'],{stdio:'ignore'}).status === 0;
- if (alreadyRegistered || /^\s*\[mcp_servers\.(?:macos-mcp|"macos-mcp"|'macos-mcp')(?:\.|\])/m.test(existing)) console.log('Bestehende macos-mcp-Registrierung bleibt erhalten.');
- else {
-  run(codex,['mcp','list'],{stdio:'ignore'});
-  const quote=JSON.stringify;
-  const fragment=`\n[mcp_servers.macos-mcp]\ncommand = ${quote('/bin/bash')}\nargs = [${quote('-c')}, ${quote('exec "$HOME/.local/bin/mcp-server-start" run macos-mcp')}]\nenabled = true\nstartup_timeout_sec = 60\ntool_timeout_sec = 90\nenabled_tools = ["mail_messages", "contacts_people", "calendar_events", "calendar_calendars", "notes_items", "notes_folders", "messages_chat"]\n\n[mcp_servers.macos-mcp.env]\nMACOS_MCP_MAIL_CONFIG = ${quote(destMail)}\nMACOS_MCP_GMAIL_CONFIG = ${quote(gmailFile)}\n`;
-  if (existing) { const backup=configToml+'.vor-mcp-wiederherstellung-'+Date.now();writeFileSync(backup,existing,{mode:0o600,flag:'wx'}); }
-  writeFileSync(configToml,existing+fragment,{mode:0o600});
-  try { run(codex,['mcp','list'],{stdio:'ignore'}); } catch(e) { writeFileSync(configToml,existing,{mode:0o600}); throw e; }
-  console.log('MCP in Codex registriert.');
+ if (!codex) {
+  console.log('Hinweis: Codex ist nicht installiert. Der Mail-MCP kann bei Bedarf für Codex, Antigravity oder Claude registriert werden.');
+ } else {
+  mkdirSync(codexDir,{recursive:true,mode:0o700});
+  const existing=existsSync(configToml)?readFileSync(configToml,'utf8'):'';
+  const alreadyRegistered = spawnSync(codex,['mcp','get','macos-mcp'],{stdio:'ignore'}).status === 0;
+  if (alreadyRegistered || /^\s*\[mcp_servers\.(?:macos-mcp|"macos-mcp"|'macos-mcp')(?:\.|\])/m.test(existing)) console.log('Bestehende macos-mcp-Registrierung bleibt erhalten.');
+  else {
+   run(codex,['mcp','list'],{stdio:'ignore'});
+   const quote=JSON.stringify;
+   const fragment=`\n[mcp_servers.macos-mcp]\ncommand = ${quote('/bin/bash')}\nargs = [${quote('-c')}, ${quote('exec "$HOME/.local/bin/mcp-server-start" run macos-mcp')}]\nenabled = true\nstartup_timeout_sec = 60\ntool_timeout_sec = 90\nenabled_tools = ["mail_messages", "contacts_people", "calendar_events", "calendar_calendars", "notes_items", "notes_folders", "messages_chat"]\n\n[mcp_servers.macos-mcp.env]\nMACOS_MCP_MAIL_CONFIG = ${quote(destMail)}\nMACOS_MCP_GMAIL_CONFIG = ${quote(gmailFile)}\n`;
+   if (existing) { const backup=configToml+'.vor-mcp-wiederherstellung-'+Date.now();writeFileSync(backup,existing,{mode:0o600,flag:'wx'}); }
+   writeFileSync(configToml,existing+fragment,{mode:0o600});
+   try { run(codex,['mcp','list'],{stdio:'ignore'}); } catch(e) { writeFileSync(configToml,existing,{mode:0o600}); throw e; }
+   console.log('MCP in Codex registriert.');
+  }
  }
- console.log('\nFertig. Codex neu starten; Gmail in Apple Mail anmelden und macOS-Zugriffe erlauben. Danach Konten lesend prüfen.');
+ console.log('\nFertig. KI-App bei Bedarf neu starten; Gmail in Apple Mail anmelden und macOS-Zugriffe erlauben. Danach Konten lesend prüfen.');
 } catch(e) { console.error('\nWiederherstellung angehalten:',e.message); console.error('Vorhandene Maildateien und Schlüsselbund-Einträge wurden nicht überschrieben. Fehlende Schritte stehen in source/RESTORE.md im Backup.'); process.exitCode=1; }
 finally { if(device) spawnSync('/usr/bin/hdiutil',['detach',device,'-quiet'],{stdio:'ignore'}); }

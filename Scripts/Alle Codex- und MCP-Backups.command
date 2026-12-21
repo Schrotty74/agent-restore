@@ -33,20 +33,41 @@ if [ -z "$local_folder" ]; then
     exit 1
 fi
 
+provider_has_local_data() {
+    case "$1" in
+        codex)
+            [ -e "${CODEX_HOME:-$HOME/.codex}" ]
+            ;;
+        antigravity)
+            [ -e "$HOME/.gemini/config" ] || [ -e "$HOME/.gemini/antigravity" ]
+            ;;
+        claude)
+            [ -e "$HOME/Library/Application Support/Claude" ] || [ -e "$HOME/.claude" ]
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
 if [ "${CODEX_RESTORE_PROVIDERS+x}" != x ]; then
     has_provider_prefs=0
     provider_list=''
     for pair in 'backupIncludeCodex:codex' 'backupIncludeAntigravity:antigravity' 'backupIncludeClaude:claude'; do
         pref_key=${pair%%:*}
         provider_name=${pair#*:}
+        include_provider=0
         if pref_val=$(/usr/bin/defaults read "$domain" "$pref_key" 2>/dev/null); then
             has_provider_prefs=1
-            if [ "$pref_val" = '1' ]; then
-                if [ -n "$provider_list" ]; then
-                    provider_list="$provider_list,$provider_name"
-                else
-                    provider_list="$provider_name"
-                fi
+            [ "$pref_val" = '1' ] && include_provider=1
+        elif provider_has_local_data "$provider_name"; then
+            include_provider=1
+        fi
+        if [ "$include_provider" -eq 1 ]; then
+            if [ -n "$provider_list" ]; then
+                provider_list="$provider_list,$provider_name"
+            else
+                provider_list="$provider_name"
             fi
         fi
     done

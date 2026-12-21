@@ -225,7 +225,7 @@ def _render_antigravity_markdown(transcript_path, title, cid):
     return '\n'.join(lines).rstrip() + '\n'
 
 
-def backup_antigravity(cid, dest_dir, include_markdown):
+def backup_antigravity(cid, dest_dir, include_markdown, summaries=None):
     if not UUID_RE.fullmatch(cid) and not SAFE_ID_RE.fullmatch(cid):
         fail('Ungültige Antigravity-Chat-ID.')
     dest = Path(dest_dir).expanduser()
@@ -233,7 +233,8 @@ def backup_antigravity(cid, dest_dir, include_markdown):
     src_db = AGY_DIR / 'conversations' / f'{cid}.db'
     if not src_db.is_file():
         fail(f'Antigravity-Datenbank nicht gefunden: {cid}')
-    summaries = _agy_summary_map()
+    if summaries is None:
+        summaries = _agy_summary_map()
     info = summaries.get(cid, {})
     title = info.get('title') or info.get('preview') or f'Antigravity-Chat {cid[:8]}'
     title = ' '.join(title.split())[:90]
@@ -590,6 +591,24 @@ def main(argv):
             return backup_antigravity(ref, dest, include_md)
         if provider == 'claude':
             return backup_claude(ref, dest, include_md)
+        fail(f'Unbekannter Anbieter: {provider}')
+    if action == 'backup-batch' and len(argv) >= 5:
+        provider, dest = argv[1], argv[2]
+        if '--' not in argv[3:]:
+            fail('Referenzliste fehlt.')
+        sep = argv.index('--', 3)
+        options = argv[3:sep]
+        refs = argv[sep + 1:]
+        if not refs:
+            fail('Keine Chats zum Sichern übergeben.')
+        include_md = options == ['--markdown']
+        if options and not include_md:
+            fail('Unbekannte Option.')
+        if provider == 'antigravity':
+            summaries = _agy_summary_map()
+            return [backup_antigravity(ref, dest, include_md, summaries=summaries) for ref in refs]
+        if provider == 'claude':
+            return [backup_claude(ref, dest, include_md) for ref in refs]
         fail(f'Unbekannter Anbieter: {provider}')
     if action == 'restore' and len(argv) == 3:
         provider, source = argv[1], argv[2]

@@ -1,0 +1,112 @@
+import Foundation
+import Observation
+
+enum RestorePaths {
+    static func folder(_ path: String) -> URL? {
+        guard path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    static func backupFolder(_ path: String) -> URL? {
+        guard let folder = folder(path)?.standardizedFileURL else { return nil }
+        return folder.lastPathComponent == "MCP-Wiederherstellung"
+            ? folder.deletingLastPathComponent()
+            : folder
+    }
+
+    static func bundledScript(_ name: String) -> URL {
+        Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Resources/Scripts", isDirectory: true)
+            .appendingPathComponent(name)
+    }
+}
+
+enum RestoreTarget: String, CaseIterable, Identifiable {
+    case mail = "Apple Mail", photo = "PhotoCraft", word = "WordCraft", pixel = "Pixelmator Pro"
+    var id: Self { self }
+    var folder: String {
+        switch self {
+        case .mail: "MCP.AppleMail"
+        case .photo: "MCP.PhotoCraft"
+        case .word: "MCP.WordCraft"
+        case .pixel: "MCP.PixelmatorPro"
+        }
+    }
+    var script: String { self == .mail ? "MCP Wiederherstellen.command" : "Wiederherstellen.command" }
+}
+
+@Observable final class BackupModel {
+    var running = false
+    var restoreWindowOpen = false
+    var restoring = false
+    var state = "Bereit"
+    var detail = "KI-Assistenten und MCPs sichern."
+    var output = ""
+    var success: Bool? = nil
+
+    func start(local: URL, second: URL?, providers: [AIProvider], includeMCPs: Bool) {
+        guard !running else { return }
+        running = true
+        state = "Sicherung läuft"
+        detail = "Sicherung wird vorbereitet …"
+        output = ""
+        success = nil
+        let script = RestorePaths.bundledScript("alle-codex-mcp-backups.py")
+        let providerList = providers.map(\.rawValue).joined(separator: ",")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = ["python3", "-u", script.path]
+            var env = ProcessInfo.processInfo.environment
+            env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+            env["CODEX_RESTORE_LOCAL"] = local.path
+            env["CODEX_RESTORE_CLOUD"] = second?.path
+            env["CODEX_RESTORE_PROVIDERS"] = providerList
+            env["CODEX_RESTORE_INCLUDE_MCPS"] = includeMCPs ? "1" : "0"
+            process.environment = env
+            process.currentDirectoryURL = script.deletingLastPathComponent()
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            do {
+                try process.run()
+                let reader = pipe.fileHandleForReading
+                var pending = Data()
+                while true {
+                    let data = reader.availableData
+                    if data.isEmpty { break }
+                    pending.append(data)
+                    guard let newline = pending.lastIndex(of: 0x0A) else { continue }
+                    let text = String(decoding: pending[...newline], as: UTF8.self)
+                    pending.removeSubrange(...newline)
+                    DispatchQueue.main.async {
+                        self.output += text
+                        if let line = text.split(separator: "\n").last { self.detail = String(line) }
+                    }
+                }
+                let trailingOutput = String(decoding: pending, as: UTF8.self)
+                process.waitUntilExit()
+                let ok = process.terminationReason == .exit && process.terminationStatus == 0
+                DispatchQueue.main.async {
+                    self.output += trailingOutput
+                    self.running = false
+                    self.success = ok
+                    self.state = ok ? "Sicherung abgeschlossen" : "Sicherung angehalten"
+                    if ok {
+                        self.detail = second == nil ? "Die lokale Sicherung wurde geprüft." : "Die Sicherungen wurden an beiden Orten geprüft."
+                    } else {
+                        self.detail = "Bitte prüfe die Meldung unten."
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.running = false
+                    self.success = false
+                    self.state = "Start nicht möglich"
+                    self.detail = "Das Sicherungsskript konnte nicht gestartet werden."
+                    self.output = error.localizedDescription
+                }
+            }
+        }
+    }
+}

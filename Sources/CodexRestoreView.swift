@@ -1,0 +1,319 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+private struct BackupItem: Codable, Identifiable, Hashable {
+    let id: String
+    let label: String
+    let provider: String?
+    let category: String?
+}
+
+private struct RestoreResult: Decodable {
+    let destination: String
+    let previous: String?
+    let monitorMessage: String?
+}
+
+private struct RestoreAllResult: Decodable {
+    let count: Int
+    let previous: [String]
+    let monitorMessage: String?
+}
+
+private enum RestoreScope: CaseIterable, Identifiable {
+    case openArchive, selection, archive
+    var id: Self { self }
+}
+
+struct CodexRestoreView: View {
+    private static let monitorID = "Applications/Codex Monitor.app"
+    @Environment(\.dismiss) private var dismiss
+    @Environment(BackupModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("backupTheme") private var theme = BackupTheme.system
+    @AppStorage("localBackupFolder") private var localBackupFolder = ""
+    @AppStorage("secondBackupFolder") private var secondBackupFolder = ""
+    @State private var archive: URL?
+    @State private var items: [BackupItem] = []
+    @State private var category = "files"
+    @State private var selected: String?
+    @State private var includeMonitor = false
+    @State private var busy = false
+    @State private var confirm = false
+    @State private var confirmAll = false
+    @State private var showMessage = false
+    @State private var message = ""
+
+    private var detectedProvider: AIProvider? {
+        guard let raw = items.first?.provider else { return nil }
+        return AIProvider(rawValue: raw)
+    }
+    private var archiveProviderName: String {
+        detectedProvider?.displayName ?? "KI"
+    }
+    private var showsMonitorTab: Bool {
+        detectedProvider == nil || detectedProvider == .codex
+    }
+    private var palette: ThemePalette? { theme.palette(isDark: colorScheme == .dark) }
+    private var itemName: String { items.first(where: { $0.id == selected })?.label ?? "Bestandteil" }
+    private var showingMonitor: Bool { category == "monitor" && showsMonitorTab }
+    private var archiveHasMonitor: Bool { items.contains { $0.id == Self.monitorID } }
+    private var filteredItems: [BackupItem] {
+        items.filter { item in
+            let itemCategory = item.category ?? {
+                if item.id.hasPrefix(".codex/skills/") { return "skills" }
+                if item.id.hasPrefix(".codex/plugins/") { return "plugins" }
+                if item.id == Self.monitorID { return "monitor" }
+                return "files"
+            }()
+            switch category {
+            case "skills": return itemCategory == "skills"
+            case "plugins": return itemCategory == "plugins"
+            default: return itemCategory == "files"
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section("Aktionen") {
+                    ForEach(RestoreScope.allCases) { scope in
+                        LabeledContent(restoreLabel(scope)) {
+                            restoreAction(scope)
+                                .disabled(busy || (scope == .selection && !showingMonitor && selected == nil))
+                        }
+                    }
+                    if busy { ProgressView().controlSize(.small) }
+                    if archiveHasMonitor {
+                        Toggle("Codex Monitor bei „Alles wiederherstellen“ einschließen", isOn: $includeMonitor)
+                            .toggleStyle(.checkbox)
+                            .disabled(busy)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: 12) {
+                Picker("Bereich", selection: $category) {
+                    Text("Dateien").tag("files")
+                    Text("Skills").tag("skills")
+                    Text("Plugins").tag("plugins")
+                    if showsMonitorTab {
+                        Text("Codex Monitor").tag("monitor")
+                    }
+                }
+                .pickerStyle(.segmented)
+                .tint(palette?.tint ?? Color(nsColor: .controlAccentColor))
+                .labelsHidden()
+                .onChange(of: category) { _, _ in selected = nil }
+
+                if showingMonitor {
+                    ContentUnavailableView("Codex Monitor", systemImage: "gearshape",
+                        description: Text("Installiert die mitgelieferte Hintergrund-App und meldet den Dienst bei macOS an. Ein ZIP ist dafür optional."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if archive == nil {
+                    ContentUnavailableView("KI-Sicherung auswählen", systemImage: "archivebox",
+                        description: Text("Öffne ein Codex-, Antigravity- oder Claude-ZIP, um Dateien, Skills und Plugins wiederherzustellen."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if filteredItems.isEmpty, !busy {
+                    ContentUnavailableView("Keine Bestandteile in diesem Bereich", systemImage: "archivebox")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    restoreItemList
+                }
+            }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+            HStack {
+                Text("Vorhandene Dateien werden vor dem Ersetzen gesichert.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Schließen") { dismiss() }
+                    .nativeRestoreGlass()
+                    .disabled(busy)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+        }
+        .frame(minWidth: 540, minHeight: 500)
+        .backupWindowTheme(theme)
+        .onAppear { model.restoreWindowOpen = true }
+        .onDisappear { model.restoreWindowOpen = false }
+        .alert(showingMonitor ? "Codex Monitor wiederherstellen?" : "Bestandteil wiederherstellen?", isPresented: $confirm) {
+            Button("Abbrechen", role: .cancel) {}
+            Button("Wiederherstellen") { restore() }
+        } message: {
+            if showingMonitor {
+                Text("Codex Monitor wird installiert und bei macOS als Hintergrunddienst angemeldet. Eine vorhandene Monitor-App wird vorher gesichert.")
+            } else {
+                Text("\(itemName) wird aus dem ausgewählten Backup wiederhergestellt. Ein vorhandenes Ziel wird vorher gesichert. \(archiveProviderName) danach bei Bedarf neu starten.")
+            }
+        }
+        .alert("Gesamte \(archiveProviderName)-Sicherung wiederherstellen?", isPresented: $confirmAll) {
+            Button("Abbrechen", role: .cancel) {}
+            Button("Alles wiederherstellen") { restoreAll() }
+        } message: {
+            Text("Skills, Plugins, Einstellungen und die übrigen enthaltenen \(archiveProviderName)-Dateien werden ersetzt. Vorhandene Stände werden vorher gesichert. Starte \(archiveProviderName) danach neu."
+                 + (archiveHasMonitor && includeMonitor ? " Codex Monitor wird ebenfalls installiert und angemeldet." : ""))
+        }
+        .alert("Wiederherstellung", isPresented: $showMessage) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(message) }
+    }
+
+    private var restoreItemList: some View {
+        let visibleItems = filteredItems
+        let rowHeight: CGFloat = 28
+        let listHeight = CGFloat(min(visibleItems.count, 10)) * rowHeight + 16
+
+        return List(visibleItems, selection: $selected) { item in
+            let label = item.label.replacingOccurrences(of: "Skill: ", with: "")
+                .replacingOccurrences(of: "Plugin: ", with: "")
+            Text(label)
+                .lineLimit(1)
+                .help(label)
+                .tag(item.id)
+        }
+        .listStyle(.inset)
+        .alternatingRowBackgrounds(.disabled)
+        .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, rowHeight)
+        .frame(idealHeight: listHeight, maxHeight: listHeight)
+        .themePanel(glass: false, dark: colorScheme == .dark, radius: 12, palette: palette)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func restoreLabel(_ scope: RestoreScope) -> String {
+        switch scope {
+        case .openArchive: archive?.lastPathComponent ?? "Kein Backup ausgewählt"
+        case .selection: showingMonitor ? "Codex Monitor" : "Ausgewählter Bestandteil"
+        case .archive: "Gesamtes Backup"
+        }
+    }
+
+    private func restoreAction(_ scope: RestoreScope) -> some View {
+        let isMonitor = scope == .selection && showingMonitor
+        let label = scope == .openArchive ? "Backup auswählen …" : (isMonitor ? "Installieren …" : "Wiederherstellen …")
+        return Button(label) {
+            switch scope {
+            case .openArchive: chooseArchive()
+            case .selection: confirm = true
+            case .archive:
+                if items.isEmpty { chooseArchive() } else { confirmAll = true }
+            }
+        }
+        .nativeRestoreGlass()
+        .accessibilityLabel(scope == .openArchive ? "Backup auswählen" : (isMonitor ? "Codex Monitor installieren" : "\(restoreLabel(scope)) wiederherstellen"))
+    }
+
+    private func chooseArchive() {
+        let panel = NSOpenPanel()
+        panel.title = "KI-Sicherung auswählen"
+        panel.allowedContentTypes = [.zip]
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = [localBackupFolder, secondBackupFolder]
+            .compactMap(RestorePaths.backupFolder)
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        archive = url; items = []; selected = nil; includeMonitor = false; busy = true
+        runHelper(["list", url.path]) { data in
+            do {
+                let decoded = try JSONDecoder().decode([BackupItem].self, from: data)
+                items = decoded
+                if category == "monitor", decoded.first?.provider != "codex" {
+                    category = "files"
+                }
+            } catch {
+                message = "Die Liste konnte nicht gelesen werden."
+                showMessage = true
+            }
+        }
+    }
+
+    private func restore() {
+        let arguments: [String]
+        if showingMonitor {
+            arguments = ["install-monitor"]
+        } else {
+            guard let archive, let selected else { return }
+            arguments = ["restore", archive.path, selected]
+        }
+        busy = true
+        runHelper(arguments) { data in
+            do {
+                let result = try JSONDecoder().decode(RestoreResult.self, from: data)
+                message = "Wiederhergestellt: \(result.destination)"
+                if let previous = result.previous { message += "\n\nVorheriger Stand gesichert: \(previous)" }
+                if let monitorMessage = result.monitorMessage { message += "\n\n" + monitorMessage }
+            } catch {
+                message = "Das Ergebnis konnte nicht gelesen werden."
+            }
+            showMessage = true
+        }
+    }
+
+    private func restoreAll() {
+        guard let archive, !items.isEmpty else { return }
+        busy = true
+        let options = archiveHasMonitor && includeMonitor ? [] : ["--without-monitor"]
+        runHelper(["restore-all", archive.path] + options) { data in
+            do {
+                let result = try JSONDecoder().decode(RestoreAllResult.self, from: data)
+                message = "\(result.count) Bestandteile wiederhergestellt."
+                if !result.previous.isEmpty {
+                    message += "\n\nVorherige Stände gesichert:\n" + result.previous.joined(separator: "\n")
+                }
+                if let monitorMessage = result.monitorMessage { message += "\n\n" + monitorMessage }
+                message += "\n\nBitte \(archiveProviderName) neu starten."
+            } catch {
+                message = "Das Ergebnis konnte nicht gelesen werden."
+            }
+            showMessage = true
+        }
+    }
+
+    private func runHelper(_ arguments: [String], success: @escaping (Data) -> Void) {
+        model.restoring = true
+        let script = RestorePaths.bundledScript("codex-einzeln-wiederherstellen.py")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            let pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = ["python3", script.path] + arguments
+            var env = ProcessInfo.processInfo.environment
+            env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+            process.environment = env
+            process.standardOutput = pipe
+            process.standardError = pipe
+            do {
+                try process.run()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                DispatchQueue.main.async {
+                    busy = false
+                    model.restoring = false
+                    if process.terminationStatus == 0 {
+                        success(data)
+                    } else {
+                        message = String(decoding: data, as: UTF8.self)
+                        showMessage = true
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    busy = false
+                    model.restoring = false
+                    message = error.localizedDescription
+                    showMessage = true
+                }
+            }
+        }
+    }
+}

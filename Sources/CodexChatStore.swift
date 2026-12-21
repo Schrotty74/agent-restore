@@ -96,11 +96,10 @@ enum CodexChatStore {
 
     private static func date(_ string: String?) -> Date? {
         guard let string else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let result = formatter.date(from: string) { return result }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: string)
+        let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        if let result = try? fractional.parse(string) { return result }
+        let plain = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
+        return try? plain.parse(string)
     }
 
     private static func message(_ record: [String: Any]) -> Message? {
@@ -199,7 +198,7 @@ enum CodexChatStore {
                 let fallback = meta.first.split(whereSeparator: \.isWhitespace).joined(separator: " ")
                 let title = rawTitle.isEmpty ? (fallback.isEmpty ? "Chat ohne Titel" : String(fallback.prefix(90))) : rawTitle
                 result.append(CodexChat(id: meta.id, title: title, project: meta.project,
-                                        date: indexed?.1 ?? resources.contentModificationDate ?? meta.date ?? .distantPast,
+                                        date: [resources.contentModificationDate, indexed?.1, meta.date].compactMap { $0 }.max() ?? .distantPast,
                                         isArchived: archived, sourceURL: url))
             }
             if let enumerationError { throw enumerationError }
@@ -229,6 +228,35 @@ enum CodexChatStore {
     struct RestoredChat: Sendable {
         let id: String
         let alreadyPresent: Bool
+    }
+
+    private static func sessionExistsLocally(id: String) -> Bool {
+        let fm = FileManager.default
+        let root = home
+        let targetID = id.lowercased()
+        let suffixJSONL = "-\(targetID).jsonl"
+        let suffixZST = "-\(targetID).jsonl.zst"
+        for (name, _) in historyDirectories {
+            let directory = root.appendingPathComponent(name, isDirectory: true)
+            guard fm.fileExists(atPath: directory.path),
+                  let enumerator = fm.enumerator(
+                      at: directory,
+                      includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                      options: [.skipsHiddenFiles]
+                  ) else { continue }
+            for case let url as URL in enumerator {
+                let filename = url.lastPathComponent.lowercased()
+                guard filename.hasPrefix("rollout-"),
+                      filename.hasSuffix(suffixJSONL) || filename.hasSuffix(suffixZST) else { continue }
+                guard let resources = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                      resources.isRegularFile == true, resources.isSymbolicLink != true else { continue }
+                if let meta = try? metadata(at: url, titledIDs: [targetID]),
+                   meta.id.lowercased() == targetID {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     static func restore(from selection: URL) throws -> RestoredChat {
@@ -264,13 +292,7 @@ enum CodexChatStore {
         }
         let chat = CodexChat(id: meta.id, title: "", project: meta.project, date: meta.date ?? .distantPast,
                              isArchived: false, sourceURL: source)
-        let localChats: [CodexChat]
-        do {
-            localChats = try list()
-        } catch StoreError.missingDirectory {
-            localChats = []
-        }
-        if localChats.contains(where: { $0.id.lowercased() == id }) {
+        if sessionExistsLocally(id: id) {
             return RestoredChat(id: id, alreadyPresent: true)
         }
 
@@ -308,6 +330,9 @@ enum CodexChatStore {
             try output.write(contentsOf: chunk)
         }
         try output.close()
+        if let modDate = try? source.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
+            try? FileManager.default.setAttributes([.modificationDate: modDate], ofItemAtPath: destination.path)
+        }
     }
 
     static func markdown(for chat: CodexChat, from url: URL? = nil) throws -> String {
@@ -316,7 +341,7 @@ enum CodexChatStore {
         var sections: [String] = []
         try records(at: source) { record in
             if let item = message(record) {
-                sections.append("## \(item.role == "user" ? "Benutzer" : "Assistent")\n\n\(item.text)")
+                sections.append("## \(item.role == "user" ? "Nutzer" : "Codex")\n\n\(item.text)")
             }
             return true
         }

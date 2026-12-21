@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CodexChatRestoreView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("backupTheme") private var theme = BackupTheme.system
     @AppStorage("localBackupFolder") private var localBackupFolder = ""
     @State private var restoring = false
     @State private var restored: RestoredAIChat?
@@ -37,6 +38,7 @@ struct CodexChatRestoreView: View {
                 }
                 Spacer()
                 Button("Schließen") { dismiss() }
+                    .nativeRestoreGlass()
                     .keyboardShortcut(.cancelAction)
                     .disabled(restoring)
                 if let restored, restored.provider == .codex {
@@ -49,6 +51,7 @@ struct CodexChatRestoreView: View {
         }
         .padding(20)
         .frame(minWidth: 470)
+        .backupWindowTheme(theme)
     }
 
     private func selectBackup() {
