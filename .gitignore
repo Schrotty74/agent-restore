@@ -6,3 +6,11 @@ __pycache__/
 *.dmg
 *.sparseimage
 *.tar.gz
+
+# Secrets & certificates
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.p8
