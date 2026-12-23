@@ -8,6 +8,9 @@ CODEX_ITEMS = [
     '.codex/hooks.json',
     '.agents/.skill-lock.json',
 ]
+CODEX_OPTIONAL_ITEMS = [
+    '.agents/skills',
+]
 CODEX_FILES = {
     '.codex/AGENTS.md': 'AGENTS.md',
     '.codex/config.toml': 'config.toml',
@@ -41,32 +44,45 @@ ANTIGRAVITY_FILES = {
 }
 
 CLAUDE_DESKTOP_SKILLS_PLUGIN = 'Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin'
+CLAUDE_MCP_BACKUP = '.claude/mcp-servers-backup.json'
+CLAUDE_PROJECTS_ROOT = '.claude/projects'
 CLAUDE_ITEMS = [
     'Library/Application Support/Claude/claude_desktop_config.json',
-    'Library/Application Support/Claude/config.json',
     'Library/Application Support/Claude/plugin-list',
     CLAUDE_DESKTOP_SKILLS_PLUGIN,
     '.claude/CLAUDE.md',
     '.claude/settings.json',
     '.claude/settings.local.json',
+    '.claude/keybindings.json',
+    '.claude/rules',
     '.claude/skills',
     '.claude/agents',
     '.claude/commands',
     '.claude/plugins',
     '.claude/hooks',
-    '.claude.json',
+    '.claude/file-history',
+    '.claude/agent-memory',
+    '.claude/output-styles',
+    '.claude/workflows',
+    '.claude/plans',
 ]
 CLAUDE_FILES = {
     'Library/Application Support/Claude/claude_desktop_config.json': 'Claude Desktop MCP & Config',
-    'Library/Application Support/Claude/config.json': 'Claude Desktop Einstellungen',
     'Library/Application Support/Claude/plugin-list': 'Claude Desktop Plugins',
     '.claude/CLAUDE.md': 'CLAUDE.md',
     '.claude/settings.json': 'settings.json',
     '.claude/settings.local.json': 'settings.local.json',
-    '.claude.json': '.claude.json',
+    '.claude/keybindings.json': 'Tastenkürzel',
+    '.claude/rules': 'Regeln',
+    CLAUDE_MCP_BACKUP: 'Claude Code MCP-Server',
     '.claude/hooks': 'Hooks',
     '.claude/agents': 'Agents',
     '.claude/commands': 'Commands',
+    '.claude/file-history': 'Dateiverlauf (file-history)',
+    '.claude/agent-memory': 'Agent-Memory',
+    '.claude/output-styles': 'Output-Styles',
+    '.claude/workflows': 'Workflows',
+    '.claude/plans': 'Pläne',
 }
 
 PROVIDER_SPECS = {

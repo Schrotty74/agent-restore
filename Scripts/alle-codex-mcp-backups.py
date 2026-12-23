@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -17,7 +18,10 @@ from zoneinfo import ZoneInfo
 
 from backup_spec import (
     ALL_PROVIDERS,
+    CLAUDE_MCP_BACKUP,
+    CLAUDE_PROJECTS_ROOT,
     CODEX_ITEMS,
+    CODEX_OPTIONAL_ITEMS,
     MONITOR_APP,
     PROVIDER_SPECS,
     XCODE_LINKS_FILE,
@@ -182,6 +186,131 @@ def xcode_humanizer_links(provider='codex'):
 
 
 BACKUP_IGNORE = shutil.ignore_patterns('.DS_Store', '__pycache__')
+SECRET_KEY_RE = re.compile(
+    r'(token|secret|api[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth|cookie|credential|bearer)',
+    re.IGNORECASE,
+)
+
+
+def _sanitize_mcp_servers(raw_servers):
+    if not isinstance(raw_servers, dict):
+        return {}
+    cleaned = {}
+    for name, cfg in raw_servers.items():
+        if not isinstance(name, str) or not isinstance(cfg, dict):
+            continue
+        entry = {}
+        for key, value in cfg.items():
+            if key in ('env', 'headers') and isinstance(value, dict):
+                safe_map = {
+                    k: v for k, v in value.items()
+                    if isinstance(k, str) and not SECRET_KEY_RE.search(k)
+                }
+                entry[key] = safe_map
+            else:
+                entry[key] = value
+        cleaned[name] = entry
+    return cleaned
+
+
+def _read_sanitized_claude_mcps():
+    claude_json = USER_HOME / '.claude.json'
+    if not claude_json.is_file() or claude_json.is_symlink():
+        return {}
+    try:
+        data = json.loads(claude_json.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return _sanitize_mcp_servers(data.get('mcpServers'))
+
+
+def _claude_project_memory_dirs():
+    projects_root = USER_HOME / CLAUDE_PROJECTS_ROOT
+    if not projects_root.is_dir() or projects_root.is_symlink():
+        return []
+    found = []
+    for memory_dir in sorted(projects_root.glob('*/memory')):
+        if memory_dir.is_dir() and not memory_dir.is_symlink():
+            found.append(memory_dir)
+    return found
+
+
+def _collect_hook_commands(obj):
+    commands = []
+    if isinstance(obj, dict):
+        cmd = obj.get('command')
+        if isinstance(cmd, str) and cmd.strip():
+            commands.append(cmd.strip())
+        for key, value in obj.items():
+            if key != 'command':
+                commands.extend(_collect_hook_commands(value))
+    elif isinstance(obj, list):
+        for item in obj:
+            commands.extend(_collect_hook_commands(item))
+    return commands
+
+
+def _claude_settings_script_paths():
+    claude_root = (USER_HOME / '.claude').resolve()
+    covered_prefixes = tuple(
+        item.rstrip('/') + '/'
+        for item in PROVIDER_SPECS['claude']['items']
+        if item.startswith('.claude/')
+    )
+    covered_exact = {
+        item for item in PROVIDER_SPECS['claude']['items'] if item.startswith('.claude/')
+    }
+    found = []
+    seen = set()
+    for settings_rel in ('.claude/settings.json', '.claude/settings.local.json'):
+        settings_path = USER_HOME / settings_rel
+        if not settings_path.is_file() or settings_path.is_symlink():
+            continue
+        try:
+            data = json.loads(settings_path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        commands = []
+        status_line = data.get('statusLine')
+        if isinstance(status_line, dict) and isinstance(status_line.get('command'), str):
+            commands.append(status_line['command'])
+        elif isinstance(status_line, str):
+            commands.append(status_line)
+        hooks = data.get('hooks')
+        if hooks is not None:
+            commands.extend(_collect_hook_commands(hooks))
+        for raw_cmd in commands:
+            try:
+                tokens = shlex.split(raw_cmd)
+            except ValueError:
+                tokens = raw_cmd.split()
+            for token in tokens:
+                expanded = (
+                    token
+                    .replace('${HOME}', str(USER_HOME))
+                    .replace('$HOME', str(USER_HOME))
+                )
+                if expanded.startswith('~/'):
+                    expanded = str(USER_HOME / expanded[2:])
+                candidate = Path(expanded)
+                if not candidate.is_absolute() or not candidate.is_file() or candidate.is_symlink():
+                    continue
+                try:
+                    resolved = candidate.resolve()
+                except OSError:
+                    continue
+                if not resolved.is_relative_to(claude_root) or resolved == claude_root:
+                    continue
+                rel = '.claude/' + resolved.relative_to(claude_root).as_posix()
+                if rel in seen or rel in covered_exact or any(rel.startswith(p) for p in covered_prefixes):
+                    continue
+                seen.add(rel)
+                found.append(rel)
+    return found
 
 
 def _normalize_internal_symlinks(source, target):
@@ -234,11 +363,17 @@ def _pack_and_verify_zip(folder, output, root_name, required_items, error_label,
 
 def build_codex(stage, name, old_zip):
     # Isoliertes Arbeitsverzeichnis mit 0700; enthält dieselben Daten wie das bewusst unverschlüsselte Codex-Backup.
+    required_items = list(CODEX_ITEMS)
     with tempfile.TemporaryDirectory(prefix='codex-sicherung-') as temp:
         folder = Path(temp) / 'codex sicherung'
         folder.mkdir(mode=0o700)
         for item in CODEX_ITEMS:
             _copy_item_tree(USER_HOME / item, folder / item)
+        for item in CODEX_OPTIONAL_ITEMS:
+            source = USER_HOME / item
+            if source.exists() and not source.is_symlink():
+                _copy_item_tree(source, folder / item)
+                required_items.append(item)
         links = xcode_humanizer_links()
         if links:
             (folder / XCODE_LINKS_FILE).write_text(json.dumps(links), encoding='utf-8')
@@ -254,14 +389,18 @@ def build_codex(stage, name, old_zip):
             [('codex sicherung/' + MONITOR_APP + '/Contents/Info.plist', 'Die Codex-Monitor-App fehlt im ZIP.')]
             if has_monitor else []
         )
-        return _pack_and_verify_zip(folder, stage / name, 'codex sicherung', CODEX_ITEMS, name, extra_required)
+        return _pack_and_verify_zip(folder, stage / name, 'codex sicherung', required_items, name, extra_required)
 
 
 def provider_has_local_data(provider):
     if provider == 'codex':
         return all((USER_HOME / rel).exists() for rel in CODEX_ITEMS)
     spec = PROVIDER_SPECS[provider]
-    return any((USER_HOME / rel).exists() for rel in spec['items'])
+    if any((USER_HOME / rel).exists() for rel in spec['items']):
+        return True
+    if provider == 'claude':
+        return bool(_read_sanitized_claude_mcps()) or bool(_claude_project_memory_dirs())
+    return False
 
 
 def build_provider_zip(stage, filename, root_name, items, provider=None):
@@ -275,6 +414,23 @@ def build_provider_zip(stage, filename, root_name, items, provider=None):
                 continue
             _copy_item_tree(source, folder / item)
             copied.append(item)
+        if provider == 'claude':
+            sanitized_mcps = _read_sanitized_claude_mcps()
+            if sanitized_mcps:
+                mcp_target = folder / CLAUDE_MCP_BACKUP
+                mcp_target.parent.mkdir(parents=True, exist_ok=True)
+                mcp_target.write_text(
+                    json.dumps({'mcpServers': sanitized_mcps}, ensure_ascii=False, indent=2),
+                    encoding='utf-8',
+                )
+                copied.append(CLAUDE_MCP_BACKUP)
+            for memory_dir in _claude_project_memory_dirs():
+                rel = memory_dir.relative_to(USER_HOME).as_posix()
+                _copy_item_tree(memory_dir, folder / rel)
+                copied.append(rel)
+            for script_rel in _claude_settings_script_paths():
+                _copy_item_tree(USER_HOME / script_rel, folder / script_rel)
+                copied.append(script_rel)
         if not copied:
             fail(f'Keine vorhandenen Konfigurationsdateien für „{root_name}“ gefunden.')
         if provider:

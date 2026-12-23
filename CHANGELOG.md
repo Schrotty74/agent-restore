@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3-beta.4
+
+- Exclude Claude `subagents/` and `tool-results/` `.jsonl` files from the chat list so subagent transcripts no longer replace main chats.
+- Include each Claude chat's sidecar directory (`<session-id>/` with `subagents/`, `tool-results/`, and `custom-title.json`), its Claude Desktop `local_*.json` session record, and any `scratch-workspaces` working directory in chat backups, and restore them without overwriting existing files. Warn when a restored chat's original project folder does not exist on the target Mac.
+- Split Claude chats into **Aktive Chats** and **Archivierte Chats** (with separate batch backups and newest-first sorting) using `isArchived` and titles from Claude Desktop `local_*.json` records.
+- Remove raw `~/.claude.json` and `Library/Application Support/Claude/config.json` (which contains live OAuth token caches) from Claude setup backups. Export sanitized `mcpServers` as `.claude/mcp-servers-backup.json` and merge them into an existing `~/.claude.json` on restore without overwriting active login data.
+- Include `~/.claude/projects/*/memory`, `~/.claude/rules`, `~/.claude/keybindings.json`, optional Claude folders (`file-history`, `agent-memory`, `output-styles`, `workflows`, `plans`), scripts referenced by `statusLine` and `hooks` in `~/.claude/settings.json`, and optional Codex `~/.agents/skills` in setup backups and restores.
+
 ## 1.3-beta.3
 
 - Split Google Antigravity chats into **Aktive Chats** and **Archivierte Chats** (including separate batch backups) by reading `archived:true` from `annotations/*.pbtxt`.

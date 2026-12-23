@@ -3,6 +3,7 @@
 import datetime
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -15,6 +16,8 @@ from backup_spec import (
     ANTIGRAVITY_FILES,
     CLAUDE_DESKTOP_SKILLS_PLUGIN,
     CLAUDE_FILES,
+    CLAUDE_MCP_BACKUP,
+    CLAUDE_PROJECTS_ROOT,
     CODEX_FILES,
     LEGACY_MONITOR_PLIST,
     MONITOR_APP,
@@ -23,6 +26,101 @@ from backup_spec import (
     XCODE_SKILLS,
     XCODE_SKILL_DIRS,
 )
+
+SECRET_KEY_RE = re.compile(
+    r'(token|secret|api[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth|cookie|credential|bearer)',
+    re.IGNORECASE,
+)
+
+
+def _sanitize_mcp_servers(raw_servers):
+    if not isinstance(raw_servers, dict):
+        return {}
+    cleaned = {}
+    for name, cfg in raw_servers.items():
+        if not isinstance(name, str) or not isinstance(cfg, dict):
+            continue
+        entry = {}
+        for key, value in cfg.items():
+            if key in ('env', 'headers') and isinstance(value, dict):
+                entry[key] = {
+                    k: v for k, v in value.items()
+                    if isinstance(k, str) and not SECRET_KEY_RE.search(k)
+                }
+            else:
+                entry[key] = value
+        cleaned[name] = entry
+    return cleaned
+
+
+def _claude_memory_entries(names, root):
+    prefix = root + CLAUDE_PROJECTS_ROOT + '/'
+    found = set()
+    for n in names:
+        if not n.startswith(prefix):
+            continue
+        rest = PurePosixPath(n[len(prefix):]).parts
+        if len(rest) >= 2 and rest[1] == 'memory' and not rest[0].startswith('.'):
+            found.add(rest[0])
+    return sorted(found)
+
+
+def _claude_extra_script_entries(names, root):
+    prefix = root + '.claude/'
+    found = set()
+    for n in names:
+        if not n.startswith(prefix) or n.endswith('/'):
+            continue
+        rest = PurePosixPath(n[len(prefix):]).parts
+        if len(rest) != 1:
+            continue
+        name = rest[0]
+        rel = '.claude/' + name
+        if name.startswith('.') or rel in CLAUDE_FILES or rel == CLAUDE_MCP_BACKUP:
+            continue
+        found.add(name)
+    return sorted(found)
+
+
+def _restore_claude_mcp_servers(z, archive_root):
+    try:
+        info = z.getinfo(archive_root)
+    except KeyError as exc:
+        raise ValueError('Bestandteil fehlt im Archiv.') from exc
+    if stat.S_ISLNK(info.external_attr >> 16) or info.file_size > 5 * 1024 * 1024:
+        raise ValueError('Die MCP-Konfiguration im Backup ist ungültig.')
+    try:
+        payload = json.loads(z.read(info))
+    except ValueError as exc:
+        raise ValueError('Die MCP-Konfiguration im Backup ist beschädigt.') from exc
+    restored_mcps = _sanitize_mcp_servers(payload.get('mcpServers') if isinstance(payload, dict) else None)
+
+    home = Path.home().resolve()
+    dest = home / '.claude.json'
+    existing = {}
+    if os.path.lexists(dest):
+        if dest.is_symlink() or not dest.is_file():
+            raise ValueError('Die vorhandene Datei ~/.claude.json ist keine reguläre Datei.')
+        try:
+            loaded = json.loads(dest.read_text(encoding='utf-8'))
+        except (OSError, ValueError) as exc:
+            raise ValueError('Die vorhandene Datei ~/.claude.json konnte nicht gelesen werden.') from exc
+        if not isinstance(loaded, dict):
+            raise ValueError('Die vorhandene Datei ~/.claude.json hat ein unerwartetes Format.')
+        existing = loaded
+
+    merged = dict(existing)
+    current_mcps = merged.get('mcpServers') if isinstance(merged.get('mcpServers'), dict) else {}
+    merged_mcps = dict(current_mcps)
+    merged_mcps.update(restored_mcps)
+    merged['mcpServers'] = merged_mcps
+
+    with tempfile.TemporaryDirectory(prefix='.codex-restore-', dir=home) as tmp:
+        stage = Path(tmp) / dest.name
+        stage.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding='utf-8')
+        os.chmod(stage, 0o600)
+        previous = replace_item(stage, dest)
+    return {'destination': str(dest), 'previous': str(previous) if previous else None}
 
 
 def _is_valid_xcode_target(provider, name, target):
@@ -245,6 +343,10 @@ def available(z, provider='codex', root='codex sicherung/'):
                 name = p.parts[2]
                 if not name.startswith('.') and len(p.parts) >= 4:
                     result.append({'id': '.codex/skills/' + name, 'label': 'Skill: ' + name, 'provider': 'codex', 'category': 'skills'})
+            if len(p.parts) >= 3 and p.parts[:2] == ('.agents', 'skills'):
+                name = p.parts[2]
+                if not name.startswith('.') and len(p.parts) >= 4:
+                    result.append({'id': '.agents/skills/' + name, 'label': 'Skill: ' + name + ' (.agents)', 'provider': 'codex', 'category': 'skills'})
             if len(p.parts) >= 6 and p.parts[:3] == ('.codex', 'plugins', 'cache'):
                 source, name = p.parts[3:5]
                 if not source.startswith('.') and not name.startswith('.'):
@@ -296,6 +398,22 @@ def available(z, provider='codex', root='codex sicherung/'):
         for p, label in CLAUDE_FILES.items():
             if _has_entry(names, root, p):
                 result.append({'id': p, 'label': label, 'provider': 'claude', 'category': 'files'})
+        if not _has_entry(names, root, CLAUDE_MCP_BACKUP) and _has_entry(names, root, '.claude.json'):
+            result.append({'id': '.claude.json', 'label': 'Claude Code MCP-Server', 'provider': 'claude', 'category': 'files'})
+        for proj_name in _claude_memory_entries(names, root):
+            result.append({
+                'id': f'{CLAUDE_PROJECTS_ROOT}/{proj_name}/memory',
+                'label': f'Memory: {proj_name}',
+                'provider': 'claude',
+                'category': 'files',
+            })
+        for script_name in _claude_extra_script_entries(names, root):
+            result.append({
+                'id': f'.claude/{script_name}',
+                'label': f'Skript: {script_name}',
+                'provider': 'claude',
+                'category': 'files',
+            })
         if _has_entry(names, root, CLAUDE_DESKTOP_SKILLS_PLUGIN):
             result.append({'id': CLAUDE_DESKTOP_SKILLS_PLUGIN, 'label': 'Desktop Skills-Plugin', 'provider': 'claude', 'category': 'skills'})
         for n in names:
@@ -323,7 +441,7 @@ def restore(z, selection, provider='codex', root='codex sicherung/', allow_group
     allowed = {i['id'] for i in available(z, provider=provider, root=root)}
     if allow_group:
         if provider == 'codex':
-            allowed.update({'.codex/skills', '.codex/plugins'})
+            allowed.update({'.codex/skills', '.codex/plugins', '.agents/skills'})
         elif provider == 'antigravity':
             allowed.update({'.gemini/config/skills', '.gemini/config/plugins'})
         elif provider == 'claude':
@@ -333,6 +451,8 @@ def restore(z, selection, provider='codex', root='codex sicherung/', allow_group
     if selection == MONITOR_APP:
         return install_monitor()
     archive_root = root + selection
+    if provider == 'claude' and selection in (CLAUDE_MCP_BACKUP, '.claude.json'):
+        return _restore_claude_mcp_servers(z, archive_root)
     entries = [i for i in z.infolist() if i.filename.rstrip('/') == archive_root or i.filename.startswith(archive_root + '/')]
     if not entries:
         raise ValueError('Bestandteil fehlt im Archiv.')
@@ -411,6 +531,8 @@ def restore_all(z, provider='codex', root='codex sicherung/', include_monitor=Tr
         for selection in selections:
             if not _has_entry(names, root, selection):
                 raise ValueError('Das Backup ist unvollständig: ' + selection)
+        if _has_entry(names, root, '.agents/skills'):
+            selections.append('.agents/skills')
         if include_monitor and root + MONITOR_APP + '/Contents/Info.plist' in names:
             selections.append(MONITOR_APP)
     elif provider == 'antigravity':
@@ -421,6 +543,12 @@ def restore_all(z, provider='codex', root='codex sicherung/', include_monitor=Tr
     elif provider == 'claude':
         possible = list(CLAUDE_FILES) + ['.claude/skills', '.claude/plugins', CLAUDE_DESKTOP_SKILLS_PLUGIN]
         selections = [s for s in possible if _has_entry(names, root, s)]
+        if CLAUDE_MCP_BACKUP not in selections and _has_entry(names, root, '.claude.json'):
+            selections.append('.claude.json')
+        for proj_name in _claude_memory_entries(names, root):
+            selections.append(f'{CLAUDE_PROJECTS_ROOT}/{proj_name}/memory')
+        for script_name in _claude_extra_script_entries(names, root):
+            selections.append(f'.claude/{script_name}')
         if not selections:
             raise ValueError('Das Claude-Backup enthält keine wiederherstellbaren Bestandteile.')
     else:

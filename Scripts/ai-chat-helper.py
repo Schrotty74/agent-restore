@@ -17,6 +17,7 @@ CLAUDE_DIR = HOME / '.claude'
 CLAUDE_PROJECTS = CLAUDE_DIR / 'projects'
 CLAUDE_APP_SUPPORT = HOME / 'Library/Application Support/Claude'
 CLAUDE_APP_SESSIONS = CLAUDE_APP_SUPPORT / 'claude-code-sessions'
+CLAUDE_SCRATCH_WORKSPACES = CLAUDE_APP_SUPPORT / 'scratch-workspaces'
 
 UUID_RE = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
 SAFE_ID_RE = re.compile(r'^[A-Za-z0-9._-]+$')
@@ -414,8 +415,82 @@ def _parse_claude_jsonl(path):
     return session_id, cwd, first_user, last_ts, messages
 
 
+def _parse_iso_dt(raw):
+    if not raw:
+        return None
+    text = normalize_iso(raw)
+    if text.endswith('Z'):
+        text = text[:-1] + '+00:00'
+    try:
+        dt = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return dt.astimezone(datetime.timezone.utc)
+
+
+def _newest_iso(*values):
+    parsed = [dt for val in values if (dt := _parse_iso_dt(val)) is not None]
+    if parsed:
+        return max(parsed).isoformat()
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _claude_desktop_session_map():
+    if not CLAUDE_APP_SESSIONS.is_dir():
+        return {}
+    result = {}
+    for path in sorted(CLAUDE_APP_SESSIONS.rglob('local_*.json')):
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        cli_sid = data.get('cliSessionId')
+        if not isinstance(cli_sid, str) or not cli_sid.strip():
+            continue
+        cli_sid = cli_sid.strip()
+        activity_ms = data.get('lastActivityAt')
+        date_iso = ''
+        if isinstance(activity_ms, (int, float)) and activity_ms > 0:
+            date_iso = datetime.datetime.fromtimestamp(activity_ms / 1000.0, tz=datetime.timezone.utc).isoformat()
+        title = data.get('title')
+        title = ' '.join(title.split())[:90] if isinstance(title, str) and title.strip() else ''
+        entry = {
+            'isArchived': bool(data.get('isArchived', False)),
+            'title': title,
+            'date': date_iso,
+            'activity': float(activity_ms) if isinstance(activity_ms, (int, float)) else 0.0,
+            'metaPath': str(path),
+            'metaRelPath': path.relative_to(CLAUDE_APP_SESSIONS).as_posix(),
+        }
+        existing = result.get(cli_sid)
+        if existing is None or entry['activity'] >= existing['activity']:
+            result[cli_sid] = entry
+    return result
+
+
+def _claude_custom_title(jsonl_path):
+    title_file = jsonl_path.with_suffix('') / 'custom-title.json'
+    if not title_file.is_file() or title_file.is_symlink():
+        return ''
+    try:
+        data = json.loads(title_file.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ''
+    title = data.get('customTitle') if isinstance(data, dict) else None
+    if isinstance(title, str) and title.strip():
+        return ' '.join(title.split())[:90]
+    return ''
+
+
 def list_claude():
     roots = [CLAUDE_PROJECTS, CLAUDE_APP_SESSIONS]
+    desktop_map = _claude_desktop_session_map()
     chats = []
     seen = set()
     for root in roots:
@@ -423,6 +498,9 @@ def list_claude():
             continue
         for path in sorted(root.rglob('*.jsonl')):
             if not path.is_file() or path.is_symlink():
+                continue
+            rel_parts = path.relative_to(root).parts
+            if 'subagents' in rel_parts or 'tool-results' in rel_parts:
                 continue
             try:
                 sid, cwd, first_user, last_ts, messages = _parse_claude_jsonl(path)
@@ -433,15 +511,21 @@ def list_claude():
             if sid in seen:
                 continue
             seen.add(sid)
-            title = ' '.join(first_user.split())[:90] if first_user else f'Claude-Chat {sid[:8]}'
+            desktop = desktop_map.get(sid, {})
+            title = (
+                desktop.get('title')
+                or _claude_custom_title(path)
+                or (' '.join(first_user.split())[:90] if first_user else '')
+                or f'Claude-Chat {sid[:8]}'
+            )
             mtime = datetime.datetime.fromtimestamp(path.stat().st_mtime, tz=datetime.timezone.utc).isoformat()
             chats.append({
                 'id': sid,
                 'provider': 'claude',
                 'title': title,
                 'project': cwd,
-                'date': normalize_iso(last_ts) if last_ts else mtime,
-                'isArchived': False,
+                'date': _newest_iso(last_ts, desktop.get('date'), mtime),
+                'isArchived': bool(desktop.get('isArchived', False)),
                 'sourcePath': str(path),
             })
     chats.sort(key=lambda c: c['date'], reverse=True)
@@ -464,12 +548,38 @@ def backup_claude(source_file, dest_dir, include_markdown):
     sid, cwd, first_user, last_ts, messages = _parse_claude_jsonl(src)
     if not SAFE_ID_RE.fullmatch(sid):
         sid = src.stem
-    title = ' '.join(first_user.split())[:90] if first_user else f'Claude-Chat {sid[:8]}'
+    desktop = _claude_desktop_session_map().get(sid, {})
+    title = (
+        desktop.get('title')
+        or _claude_custom_title(src)
+        or (' '.join(first_user.split())[:90] if first_user else '')
+        or f'Claude-Chat {sid[:8]}'
+    )
     rel_project_dir = ''
     try:
         rel_project_dir = src.parent.relative_to(CLAUDE_PROJECTS.resolve()).as_posix()
     except ValueError:
         rel_project_dir = _encode_claude_project_dir(cwd)
+
+    sidecar_dir = src.with_suffix('')
+    has_sidecar = sidecar_dir.is_dir() and not sidecar_dir.is_symlink()
+
+    desktop_meta_src = None
+    if desktop.get('metaPath'):
+        candidate = Path(desktop['metaPath'])
+        if candidate.is_file() and not candidate.is_symlink():
+            desktop_meta_src = candidate
+
+    scratch_src = None
+    scratch_rel = ''
+    if cwd:
+        cwd_path = Path(cwd).expanduser()
+        if cwd_path.is_dir() and not cwd_path.is_symlink():
+            scratch_root = CLAUDE_SCRATCH_WORKSPACES.resolve()
+            resolved_cwd = cwd_path.resolve()
+            if scratch_root in resolved_cwd.parents:
+                scratch_src = cwd_path
+                scratch_rel = resolved_cwd.relative_to(scratch_root).as_posix()
 
     stamp = datetime.datetime.now().strftime('%Y-%m-%d')
     folder_name = f'{stamp}-{slugify(title, "claude-chat")}-{sid[:8]}'
@@ -482,16 +592,40 @@ def backup_claude(source_file, dest_dir, include_markdown):
     target.mkdir(mode=0o700)
     try:
         shutil.copy2(src, target / src.name)
+        if has_sidecar:
+            shutil.copytree(
+                sidecar_dir,
+                target / sidecar_dir.name,
+                symlinks=True,
+                ignore=shutil.ignore_patterns('.DS_Store'),
+            )
+        if desktop_meta_src is not None:
+            shutil.copy2(desktop_meta_src, target / desktop_meta_src.name)
+        if scratch_src is not None:
+            shutil.copytree(
+                scratch_src,
+                target / 'scratch-workspace',
+                symlinks=True,
+                ignore=shutil.ignore_patterns('.DS_Store'),
+            )
         manifest = {
             'format': 'claude-chat-v1',
             'provider': 'claude',
             'id': sid,
             'title': title,
             'project': cwd,
-            'date': normalize_iso(last_ts) if last_ts else datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            'date': _newest_iso(last_ts, desktop.get('date')),
+            'isArchived': bool(desktop.get('isArchived', False)),
             'relativeProjectDir': rel_project_dir,
             'filename': src.name,
         }
+        if has_sidecar:
+            manifest['sessionDir'] = sidecar_dir.name
+        if desktop_meta_src is not None:
+            manifest['desktopSessionFile'] = desktop_meta_src.name
+            manifest['desktopSessionRelPath'] = desktop['metaRelPath']
+        if scratch_rel:
+            manifest['scratchWorkspaceRelPath'] = scratch_rel
         (target / CLAUDE_MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
         if include_markdown:
             lines = [f'# {title}', '', '- Anbieter: Claude', f'- ID: `{sid}`', '']
@@ -507,6 +641,11 @@ def backup_claude(source_file, dest_dir, include_markdown):
 
 def restore_claude(source_path):
     source = Path(source_path).expanduser()
+    session_dir_name = ''
+    desktop_file = ''
+    desktop_rel = ''
+    project_cwd = ''
+    scratch_rel = ''
     if source.is_dir():
         manifest_file = source / CLAUDE_MANIFEST
         if not manifest_file.is_file():
@@ -515,7 +654,29 @@ def restore_claude(source_path):
         filename = str(manifest.get('filename') or '').strip()
         rel_dir = str(manifest.get('relativeProjectDir') or 'imported').strip()
         sid = str(manifest.get('id') or '').strip()
+        project_cwd = str(manifest.get('project') or '').strip()
+        session_dir_name = str(manifest.get('sessionDir') or '').strip()
+        desktop_file = str(manifest.get('desktopSessionFile') or '').strip()
+        desktop_rel = str(manifest.get('desktopSessionRelPath') or '').strip()
+        scratch_rel = str(manifest.get('scratchWorkspaceRelPath') or '').strip()
         if not filename or '/' in filename or '..' in rel_dir.split('/'):
+            fail('Das Claude-Sicherungs-Manifest ist ungültig.')
+        if session_dir_name and ('/' in session_dir_name or session_dir_name in ('.', '..') or not SAFE_ID_RE.fullmatch(session_dir_name)):
+            fail('Das Claude-Sicherungs-Manifest ist ungültig.')
+        if desktop_file or desktop_rel:
+            if (
+                not desktop_file
+                or '/' in desktop_file
+                or desktop_file in ('.', '..')
+                or not SAFE_ID_RE.fullmatch(desktop_file)
+                or not desktop_file.endswith('.json')
+                or not desktop_rel
+                or desktop_rel.startswith('/')
+                or '..' in desktop_rel.split('/')
+                or Path(desktop_rel).name != desktop_file
+            ):
+                fail('Das Claude-Sicherungs-Manifest ist ungültig.')
+        if scratch_rel and (scratch_rel.startswith('/') or '..' in scratch_rel.split('/')):
             fail('Das Claude-Sicherungs-Manifest ist ungültig.')
         src_file = source / filename
         if not src_file.is_file():
@@ -533,7 +694,29 @@ def restore_claude(source_path):
                 filename = source.name
                 rel_dir = str(manifest.get('relativeProjectDir') or 'imported').strip()
                 sid = str(manifest.get('id') or '').strip()
+                project_cwd = str(manifest.get('project') or '').strip()
+                session_dir_name = str(manifest.get('sessionDir') or '').strip()
+                desktop_file = str(manifest.get('desktopSessionFile') or '').strip()
+                desktop_rel = str(manifest.get('desktopSessionRelPath') or '').strip()
+                scratch_rel = str(manifest.get('scratchWorkspaceRelPath') or '').strip()
                 if '/' in filename or '..' in rel_dir.split('/'):
+                    fail('Das Claude-Sicherungs-Manifest ist ungültig.')
+                if session_dir_name and ('/' in session_dir_name or session_dir_name in ('.', '..') or not SAFE_ID_RE.fullmatch(session_dir_name)):
+                    fail('Das Claude-Sicherungs-Manifest ist ungültig.')
+                if desktop_file or desktop_rel:
+                    if (
+                        not desktop_file
+                        or '/' in desktop_file
+                        or desktop_file in ('.', '..')
+                        or not SAFE_ID_RE.fullmatch(desktop_file)
+                        or not desktop_file.endswith('.json')
+                        or not desktop_rel
+                        or desktop_rel.startswith('/')
+                        or '..' in desktop_rel.split('/')
+                        or Path(desktop_rel).name != desktop_file
+                    ):
+                        fail('Das Claude-Sicherungs-Manifest ist ungültig.')
+                if scratch_rel and (scratch_rel.startswith('/') or '..' in scratch_rel.split('/')):
                     fail('Das Claude-Sicherungs-Manifest ist ungültig.')
                 used_manifest = True
         if not used_manifest:
@@ -541,6 +724,7 @@ def restore_claude(source_path):
             if not messages:
                 fail('Die Datei enthält keine erkennbaren Claude-Nachrichten.')
             filename = src_file.name
+            project_cwd = cwd
             rel_dir = _encode_claude_project_dir(cwd)
             if '/' in rel_dir or '..' in rel_dir.split('/'):
                 fail('Ungültiger Projektordner aus der Claude-Sitzungsdatei.')
@@ -550,6 +734,20 @@ def restore_claude(source_path):
     target_dir = (CLAUDE_PROJECTS / rel_dir).resolve()
     if CLAUDE_PROJECTS.resolve() not in target_dir.parents and target_dir != CLAUDE_PROJECTS.resolve():
         fail('Ungültiges Wiederherstellungsziel für Claude.')
+    desktop_dst = None
+    if desktop_file and desktop_rel:
+        sessions_root = CLAUDE_APP_SESSIONS.resolve()
+        candidate_dst = (CLAUDE_APP_SESSIONS / desktop_rel).resolve()
+        if sessions_root not in candidate_dst.parents:
+            fail('Ungültiges Wiederherstellungsziel für Claude-Desktop-Metadaten.')
+        desktop_dst = candidate_dst
+    scratch_dst = None
+    if scratch_rel:
+        scratch_root = CLAUDE_SCRATCH_WORKSPACES.resolve()
+        candidate_scratch = (CLAUDE_SCRATCH_WORKSPACES / scratch_rel).resolve()
+        if scratch_root not in candidate_scratch.parents:
+            fail('Ungültiges Wiederherstellungsziel für Claude-Arbeitsordner.')
+        scratch_dst = candidate_scratch
     target_file = target_dir / filename
     if os.path.lexists(target_file):
         return {
@@ -559,15 +757,61 @@ def restore_claude(source_path):
             'note': 'Der Chat ist bereits vorhanden.',
         }
     target_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.claude-restore-', dir=target_dir) as tmp:
-        stage = Path(tmp) / filename
-        shutil.copy2(src_file, stage)
-        os.rename(stage, target_file)
+    created = []
+    try:
+        backup_root = source if source.is_dir() else source.parent
+        if session_dir_name:
+            sidecar_src = backup_root / session_dir_name
+            sidecar_dst = target_dir / session_dir_name
+            if sidecar_src.is_dir() and not sidecar_src.is_symlink() and not os.path.lexists(sidecar_dst):
+                with tempfile.TemporaryDirectory(prefix='.claude-restore-', dir=target_dir) as tmp:
+                    stage_dir = Path(tmp) / session_dir_name
+                    shutil.copytree(sidecar_src, stage_dir, symlinks=True)
+                    os.rename(stage_dir, sidecar_dst)
+                created.append(sidecar_dst)
+        if desktop_dst is not None:
+            desktop_src = backup_root / desktop_file
+            if desktop_src.is_file() and not desktop_src.is_symlink() and not os.path.lexists(desktop_dst):
+                desktop_dst.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(prefix='.claude-restore-', dir=desktop_dst.parent) as tmp:
+                    stage_meta = Path(tmp) / desktop_file
+                    shutil.copy2(desktop_src, stage_meta)
+                    os.rename(stage_meta, desktop_dst)
+                created.append(desktop_dst)
+        if scratch_dst is not None and not os.path.lexists(scratch_dst):
+            scratch_src = backup_root / 'scratch-workspace'
+            scratch_dst.parent.mkdir(parents=True, exist_ok=True)
+            if scratch_src.is_dir() and not scratch_src.is_symlink():
+                with tempfile.TemporaryDirectory(prefix='.claude-restore-', dir=scratch_dst.parent) as tmp:
+                    stage_scratch = Path(tmp) / scratch_dst.name
+                    shutil.copytree(scratch_src, stage_scratch, symlinks=True)
+                    os.rename(stage_scratch, scratch_dst)
+            else:
+                scratch_dst.mkdir(parents=True, exist_ok=True)
+            created.append(scratch_dst)
+        with tempfile.TemporaryDirectory(prefix='.claude-restore-', dir=target_dir) as tmp:
+            stage = Path(tmp) / filename
+            shutil.copy2(src_file, stage)
+            os.rename(stage, target_file)
+        created.append(target_file)
+    except BaseException:
+        for path in reversed(created):
+            try:
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                elif os.path.lexists(path):
+                    path.unlink()
+            except OSError:
+                pass
+        raise
+    note = 'Starte Claude Code bei Bedarf neu, damit der Chat geladen wird.'
+    if not scratch_rel and project_cwd and not Path(project_cwd).expanduser().is_dir():
+        note += f' Hinweis: Der ursprüngliche Projektordner existiert hier nicht ({project_cwd}).'
     return {
         'id': sid,
         'provider': 'claude',
         'alreadyPresent': False,
-        'note': 'Starte Claude Code bei Bedarf neu, damit der Chat geladen wird.',
+        'note': note,
     }
 
 

@@ -118,6 +118,195 @@ class TestAIChatHelper(unittest.TestCase):
             expected_file = self.claude_projects / '-Users-demo-My-Project' / 'session-1.jsonl'
             self.assertTrue(expected_file.is_file())
 
+    def test_claude_list_excludes_subagents_maps_archived_and_sorts_newest_first(self):
+        proj_dir = self.claude_projects / '-Users-demo-App'
+        proj_dir.mkdir(parents=True)
+
+        # Older active chat with a subagent file that shares the same sessionId
+        old_sid = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+        main_old = proj_dir / f'{old_sid}.jsonl'
+        main_old.write_text(
+            json.dumps({'type': 'user', 'sessionId': old_sid, 'cwd': '/Users/demo/App', 'timestamp': '2026-12-20T08:00:00Z', 'message': {'content': 'Main old prompt'}}) + '\n' +
+            json.dumps({'type': 'assistant', 'sessionId': old_sid, 'timestamp': '2026-12-20T08:01:00Z', 'message': {'content': 'Main old reply'}}) + '\n',
+            encoding='utf-8',
+        )
+        sub_dir = proj_dir / old_sid / 'subagents'
+        sub_dir.mkdir(parents=True)
+        (sub_dir / 'agent-1.jsonl').write_text(
+            json.dumps({'type': 'user', 'sessionId': old_sid, 'timestamp': '2026-12-20T09:00:00Z', 'message': {'content': 'Subagent prompt'}}) + '\n',
+            encoding='utf-8',
+        )
+
+        # Newer archived chat
+        new_sid = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+        main_new = proj_dir / f'{new_sid}.jsonl'
+        main_new.write_text(
+            json.dumps({'type': 'user', 'sessionId': new_sid, 'cwd': '/Users/demo/App', 'timestamp': '2026-12-22T10:00:00Z', 'message': {'content': 'New archived prompt'}}) + '\n',
+            encoding='utf-8',
+        )
+
+        # Desktop metadata
+        meta_dir = self.claude_app / 'acct/org'
+        meta_dir.mkdir(parents=True)
+        (meta_dir / 'local_1.json').write_text(json.dumps({
+            'cliSessionId': old_sid,
+            'isArchived': False,
+            'title': 'Active Desktop Title',
+            'lastActivityAt': 1797753700000,
+        }), encoding='utf-8')
+        (meta_dir / 'local_2.json').write_text(json.dumps({
+            'cliSessionId': new_sid,
+            'isArchived': True,
+            'title': 'Archived Desktop Title',
+            'lastActivityAt': 1797933600000,
+        }), encoding='utf-8')
+
+        with mock.patch.object(ai_chat, 'CLAUDE_DIR', self.root / '.claude'), \
+             mock.patch.object(ai_chat, 'CLAUDE_PROJECTS', self.claude_projects), \
+             mock.patch.object(ai_chat, 'CLAUDE_APP_SUPPORT', self.root / 'Library/Application Support/Claude'), \
+             mock.patch.object(ai_chat, 'CLAUDE_APP_SESSIONS', self.claude_app):
+            chats = ai_chat.list_claude()
+            self.assertEqual([c['id'] for c in chats], [new_sid, old_sid])
+            self.assertTrue(chats[0]['isArchived'])
+            self.assertEqual(chats[0]['title'], 'Archived Desktop Title')
+            self.assertFalse(chats[1]['isArchived'])
+            self.assertEqual(chats[1]['title'], 'Active Desktop Title')
+            self.assertEqual(Path(chats[1]['sourcePath']).resolve(), main_old.resolve())
+
+    def test_claude_backup_and_restore_includes_sidecar_dir(self):
+        proj_dir = self.claude_projects / '-Users-demo-App'
+        proj_dir.mkdir(parents=True)
+        sid = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
+        src = proj_dir / f'{sid}.jsonl'
+        src.write_text(
+            json.dumps({'type': 'user', 'sessionId': sid, 'cwd': '/Users/demo/App', 'timestamp': '2026-12-23T05:00:00Z', 'message': {'content': 'Hello'}}) + '\n',
+            encoding='utf-8',
+        )
+        sidecar = proj_dir / sid
+        (sidecar / 'subagents').mkdir(parents=True)
+        (sidecar / 'tool-results').mkdir(parents=True)
+        (sidecar / 'custom-title.json').write_text('{"customTitle":"Custom Chat"}', encoding='utf-8')
+        (sidecar / 'subagents/child.jsonl').write_text('{"type":"user"}\n', encoding='utf-8')
+        (sidecar / 'tool-results/out.txt').write_text('result', encoding='utf-8')
+
+        with mock.patch.object(ai_chat, 'CLAUDE_DIR', self.root / '.claude'), \
+             mock.patch.object(ai_chat, 'CLAUDE_PROJECTS', self.claude_projects), \
+             mock.patch.object(ai_chat, 'CLAUDE_APP_SUPPORT', self.root / 'Library/Application Support/Claude'), \
+             mock.patch.object(ai_chat, 'CLAUDE_APP_SESSIONS', self.claude_app):
+            res = ai_chat.backup_claude(str(src), str(self.dest), include_markdown=False)
+            folder = Path(res['folder'])
+            manifest = json.loads((folder / ai_chat.CLAUDE_MANIFEST).read_text(encoding='utf-8'))
+            self.assertEqual(manifest['sessionDir'], sid)
+            self.assertEqual(manifest['title'], 'Custom Chat')
+            self.assertTrue((folder / sid / 'subagents/child.jsonl').is_file())
+            self.assertTrue((folder / sid / 'tool-results/out.txt').is_file())
+
+            # Remove original and restore
+            src.unlink()
+            import shutil
+            shutil.rmtree(sidecar)
+            restored = ai_chat.restore_claude(str(folder))
+            self.assertFalse(restored['alreadyPresent'])
+            self.assertTrue(src.is_file())
+            self.assertTrue((sidecar / 'subagents/child.jsonl').is_file())
+            self.assertTrue((sidecar / 'tool-results/out.txt').is_file())
+
+    def test_claude_backup_and_restore_desktop_local_json_no_overwrite(self):
+        proj_dir = self.claude_projects / '-Users-demo-App'
+        proj_dir.mkdir(parents=True)
+        sid = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
+        src = proj_dir / f'{sid}.jsonl'
+        src.write_text(
+            json.dumps({'type': 'user', 'sessionId': sid, 'cwd': '/Users/demo/App', 'timestamp': '2026-12-23T05:00:00Z', 'message': {'content': 'Hello'}}) + '\n',
+            encoding='utf-8',
+        )
+        meta_dir = self.claude_app / 'acct/org'
+        meta_dir.mkdir(parents=True)
+        meta_file = meta_dir / 'local_demo.json'
+        meta_file.write_text(json.dumps({
+            'cliSessionId': sid,
+            'isArchived': False,
+            'title': 'Desktop Chat',
+            'lastActivityAt': 1798002011031,
+        }), encoding='utf-8')
+
+        with mock.patch.object(ai_chat, 'CLAUDE_DIR', self.root / '.claude'), \
+             mock.patch.object(ai_chat, 'CLAUDE_PROJECTS', self.claude_projects), \
+             mock.patch.object(ai_chat, 'CLAUDE_APP_SUPPORT', self.root / 'Library/Application Support/Claude'), \
+             mock.patch.object(ai_chat, 'CLAUDE_APP_SESSIONS', self.claude_app):
+            res = ai_chat.backup_claude(str(src), str(self.dest), include_markdown=False)
+            folder = Path(res['folder'])
+            manifest = json.loads((folder / ai_chat.CLAUDE_MANIFEST).read_text(encoding='utf-8'))
+            self.assertEqual(manifest['desktopSessionFile'], 'local_demo.json')
+            self.assertEqual(manifest['desktopSessionRelPath'], 'acct/org/local_demo.json')
+            self.assertTrue((folder / 'local_demo.json').is_file())
+
+            # Full restore when local_demo.json is missing
+            src.unlink()
+            meta_file.unlink()
+            restored = ai_chat.restore_claude(str(folder))
+            self.assertFalse(restored['alreadyPresent'])
+            self.assertTrue(meta_file.is_file())
+            self.assertEqual(json.loads(meta_file.read_text(encoding='utf-8'))['title'], 'Desktop Chat')
+
+            # Existing local_demo.json must NOT be overwritten
+            src.unlink()
+            meta_file.write_text(json.dumps({'cliSessionId': sid, 'title': 'Existing Desktop'}), encoding='utf-8')
+            restored2 = ai_chat.restore_claude(str(folder))
+            self.assertFalse(restored2['alreadyPresent'])
+            self.assertEqual(json.loads(meta_file.read_text(encoding='utf-8'))['title'], 'Existing Desktop')
+
+    def test_claude_scratch_workspace_backup_restore_and_missing_project_note(self):
+        scratch_root = self.root / 'Library/Application Support/Claude/scratch-workspaces'
+        scratch_dir = scratch_root / 'acct/org/scratch-2026-12-23-demo'
+        scratch_dir.mkdir(parents=True)
+        (scratch_dir / 'notes.txt').write_text('scratch content', encoding='utf-8')
+
+        proj_dir = self.claude_projects / '-Users-demo-scratch'
+        proj_dir.mkdir(parents=True)
+        sid = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'
+        src = proj_dir / f'{sid}.jsonl'
+        src.write_text(
+            json.dumps({'type': 'user', 'sessionId': sid, 'cwd': str(scratch_dir), 'timestamp': '2026-12-23T06:00:00Z', 'message': {'content': 'Scratch'}}) + '\n',
+            encoding='utf-8',
+        )
+
+        missing_cwd = str(self.root / 'nonexistent-project-dir')
+        sid_missing = 'ffffffff-ffff-ffff-ffff-ffffffffffff'
+        src_missing = proj_dir / f'{sid_missing}.jsonl'
+        src_missing.write_text(
+            json.dumps({'type': 'user', 'sessionId': sid_missing, 'cwd': missing_cwd, 'timestamp': '2026-12-23T06:01:00Z', 'message': {'content': 'Missing'}}) + '\n',
+            encoding='utf-8',
+        )
+
+        with mock.patch.object(ai_chat, 'CLAUDE_DIR', self.root / '.claude'), \
+             mock.patch.object(ai_chat, 'CLAUDE_PROJECTS', self.claude_projects), \
+             mock.patch.object(ai_chat, 'CLAUDE_APP_SUPPORT', self.root / 'Library/Application Support/Claude'), \
+             mock.patch.object(ai_chat, 'CLAUDE_APP_SESSIONS', self.claude_app), \
+             mock.patch.object(ai_chat, 'CLAUDE_SCRATCH_WORKSPACES', scratch_root):
+            res = ai_chat.backup_claude(str(src), str(self.dest), include_markdown=False)
+            folder = Path(res['folder'])
+            self.assertTrue((folder / 'scratch-workspace/notes.txt').is_file())
+
+            # Remove scratch workspace and restore it
+            import shutil
+            src.unlink()
+            shutil.rmtree(scratch_dir)
+            ai_chat.restore_claude(str(folder))
+            self.assertEqual((scratch_dir / 'notes.txt').read_text(encoding='utf-8'), 'scratch content')
+
+            # Existing scratch workspace must NOT be overwritten
+            src.unlink()
+            (scratch_dir / 'notes.txt').write_text('keep existing', encoding='utf-8')
+            ai_chat.restore_claude(str(folder))
+            self.assertEqual((scratch_dir / 'notes.txt').read_text(encoding='utf-8'), 'keep existing')
+
+            # Normal missing project folder triggers note in restore result
+            res_m = ai_chat.backup_claude(str(src_missing), str(self.dest), include_markdown=False)
+            src_missing.unlink()
+            restored_m = ai_chat.restore_claude(res_m['folder'])
+            self.assertIn(missing_cwd, restored_m['note'])
+
 
 class TestBackupAndRestoreScripts(unittest.TestCase):
     def setUp(self):
@@ -236,6 +425,167 @@ class TestBackupAndRestoreScripts(unittest.TestCase):
                 restore_mod.restore_all(z, provider='codex', root='codex sicherung/', include_monitor=False)
         self.assertEqual(dest_agents.read_text(encoding='utf-8'), 'original-agents')
         self.assertFalse((self.home / '.codex/config.toml').exists())
+
+    def test_claude_backup_strips_secrets_and_restore_preserves_login(self):
+        # Create local Claude files including secrets that must NOT be backed up
+        claude_dir = self.home / '.claude'
+        (claude_dir / 'rules').mkdir(parents=True)
+        (claude_dir / 'rules/style.md').write_text('# Rules', encoding='utf-8')
+        (claude_dir / 'keybindings.json').write_text('{"save":"cmd+s"}', encoding='utf-8')
+        for optional_sub in ('file-history', 'agent-memory', 'output-styles', 'workflows', 'plans'):
+            d = claude_dir / optional_sub
+            d.mkdir(parents=True)
+            (d / 'item.txt').write_text(optional_sub, encoding='utf-8')
+        mem_dir = claude_dir / 'projects/-Users-demo-App/memory'
+        mem_dir.mkdir(parents=True)
+        (mem_dir / 'MEMORY.md').write_text('remember this', encoding='utf-8')
+
+        app_support = self.home / 'Library/Application Support/Claude'
+        app_support.mkdir(parents=True)
+        (app_support / 'config.json').write_text('{"oauth:tokenCache":"SECRET_TOKEN"}', encoding='utf-8')
+        (app_support / 'claude_desktop_config.json').write_text('{"preferences":{}}', encoding='utf-8')
+
+        (self.home / '.claude.json').write_text(json.dumps({
+            'userID': 'old-user',
+            'oauthAccount': {'emailAddress': 'old@example.com'},
+            'mcpServers': {
+                'macos-mcp': {
+                    'type': 'stdio',
+                    'command': '/bin/bash',
+                    'env': {
+                        'MACOS_MCP_MAIL_CONFIG': '/Users/demo/.config/macos-mcp/mail.json',
+                        'API_TOKEN': 'TOP_SECRET',
+                    },
+                },
+                'remote': {
+                    'type': 'http',
+                    'url': 'https://example.com/mcp',
+                    'headers': {
+                        'Authorization': 'Bearer SECRET',
+                        'X-Custom': 'keep-me',
+                    },
+                },
+            },
+        }), encoding='utf-8')
+
+        with mock.patch.object(backup_mod, 'USER_HOME', self.home):
+            zip_path = backup_mod.build_provider_zip(
+                self.stage,
+                'claude sicherung.zip',
+                'claude sicherung',
+                backup_mod.PROVIDER_SPECS['claude']['items'],
+                provider='claude',
+            )
+
+        with zipfile.ZipFile(zip_path) as z:
+            names = set(z.namelist())
+            self.assertNotIn('claude sicherung/.claude.json', names)
+            self.assertNotIn('claude sicherung/Library/Application Support/Claude/config.json', names)
+            self.assertIn('claude sicherung/.claude/mcp-servers-backup.json', names)
+            self.assertIn('claude sicherung/.claude/rules/style.md', names)
+            self.assertIn('claude sicherung/.claude/keybindings.json', names)
+            self.assertIn('claude sicherung/.claude/projects/-Users-demo-App/memory/MEMORY.md', names)
+            exported = json.loads(z.read('claude sicherung/.claude/mcp-servers-backup.json'))
+            self.assertEqual(exported['mcpServers']['macos-mcp']['env'], {
+                'MACOS_MCP_MAIL_CONFIG': '/Users/demo/.config/macos-mcp/mail.json',
+            })
+            self.assertEqual(exported['mcpServers']['remote']['headers'], {
+                'X-Custom': 'keep-me',
+            })
+
+        # Simulate restoring onto a machine with an active Claude login
+        new_home = Path(self.tmp.name) / 'new-home'
+        new_home.mkdir()
+        (new_home / '.claude.json').write_text(json.dumps({
+            'userID': 'new-user',
+            'oauthAccount': {'emailAddress': 'new@example.com'},
+            'mcpServers': {'existing': {'type': 'stdio', 'command': 'foo'}},
+        }), encoding='utf-8')
+
+        with mock.patch.object(Path, 'home', return_value=new_home), zipfile.ZipFile(zip_path) as z:
+            provider, root = restore_mod._detect_archive(z.namelist())
+            self.assertEqual(provider, 'claude')
+            restore_mod.restore_all(z, provider=provider, root=root, include_monitor=False)
+
+        merged = json.loads((new_home / '.claude.json').read_text(encoding='utf-8'))
+        self.assertEqual(merged['userID'], 'new-user')
+        self.assertEqual(merged['oauthAccount']['emailAddress'], 'new@example.com')
+        self.assertIn('existing', merged['mcpServers'])
+        self.assertIn('macos-mcp', merged['mcpServers'])
+        self.assertTrue((new_home / '.claude/rules/style.md').is_file())
+        self.assertTrue((new_home / '.claude/keybindings.json').is_file())
+        self.assertTrue((new_home / '.claude/projects/-Users-demo-App/memory/MEMORY.md').is_file())
+        for optional_sub in ('file-history', 'agent-memory', 'output-styles', 'workflows', 'plans'):
+            self.assertEqual((new_home / '.claude' / optional_sub / 'item.txt').read_text(encoding='utf-8'), optional_sub)
+
+    def test_claude_settings_referenced_scripts_backup_and_restore(self):
+        claude_dir = self.home / '.claude'
+        claude_dir.mkdir(parents=True)
+        status_script = claude_dir / 'ponytail-statusline.sh'
+        status_script.write_text('#!/bin/bash\necho ok\n', encoding='utf-8')
+        os.chmod(status_script, 0o755)
+        hook_script = claude_dir / 'custom-hook.sh'
+        hook_script.write_text('#!/bin/bash\necho hook\n', encoding='utf-8')
+        os.chmod(hook_script, 0o755)
+        (claude_dir / 'settings.json').write_text(json.dumps({
+            'statusLine': {'type': 'command', 'command': f'bash "{status_script}"'},
+            'hooks': {'PostToolUse': [{'hooks': [{'type': 'command', 'command': '$HOME/.claude/custom-hook.sh'}]}]},
+        }), encoding='utf-8')
+
+        with mock.patch.object(backup_mod, 'USER_HOME', self.home):
+            zip_path = backup_mod.build_provider_zip(
+                self.stage,
+                'claude sicherung.zip',
+                'claude sicherung',
+                backup_mod.PROVIDER_SPECS['claude']['items'],
+                provider='claude',
+            )
+
+        with zipfile.ZipFile(zip_path) as z:
+            names = set(z.namelist())
+            self.assertIn('claude sicherung/.claude/ponytail-statusline.sh', names)
+            self.assertIn('claude sicherung/.claude/custom-hook.sh', names)
+
+        new_home = Path(self.tmp.name) / 'claude-scripts-new-home'
+        new_home.mkdir()
+        with mock.patch.object(Path, 'home', return_value=new_home), zipfile.ZipFile(zip_path) as z:
+            items = restore_mod.available(z, provider='claude', root='claude sicherung/')
+            ids = {i['id'] for i in items}
+            self.assertIn('.claude/ponytail-statusline.sh', ids)
+            self.assertIn('.claude/custom-hook.sh', ids)
+            restore_mod.restore_all(z, provider='claude', root='claude sicherung/', include_monitor=False)
+
+        self.assertTrue((new_home / '.claude/ponytail-statusline.sh').is_file())
+        self.assertTrue((new_home / '.claude/custom-hook.sh').is_file())
+        self.assertTrue(os.access(new_home / '.claude/custom-hook.sh', os.X_OK))
+
+    def test_codex_optional_agents_skills_backup_and_restore(self):
+        for rel in ('.codex/AGENTS.md', '.codex/config.toml', '.codex/hooks.json', '.agents/.skill-lock.json'):
+            p = self.home / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text('ok', encoding='utf-8')
+        (self.home / '.codex/skills/demo').mkdir(parents=True)
+        (self.home / '.codex/skills/demo/SKILL.md').write_text('demo', encoding='utf-8')
+        (self.home / '.codex/plugins/demo').mkdir(parents=True)
+        (self.home / '.codex/plugins/demo/plugin.json').write_text('{}', encoding='utf-8')
+        (self.home / '.agents/skills/shared-skill').mkdir(parents=True)
+        (self.home / '.agents/skills/shared-skill/SKILL.md').write_text('shared', encoding='utf-8')
+
+        old_zip = self.backups / 'old-codex.zip'
+        with zipfile.ZipFile(old_zip, 'w') as z:
+            z.writestr('codex sicherung/.codex/AGENTS.md', 'old')
+
+        with mock.patch.object(backup_mod, 'USER_HOME', self.home):
+            new_zip = backup_mod.build_codex(self.stage, 'codex sicherung.zip', old_zip)
+
+        new_home = Path(self.tmp.name) / 'codex-new-home'
+        new_home.mkdir()
+        with mock.patch.object(Path, 'home', return_value=new_home), zipfile.ZipFile(new_zip) as z:
+            items = restore_mod.available(z, provider='codex', root='codex sicherung/')
+            self.assertIn('.agents/skills/shared-skill', {i['id'] for i in items})
+            restore_mod.restore_all(z, provider='codex', root='codex sicherung/', include_monitor=False)
+
+        self.assertTrue((new_home / '.agents/skills/shared-skill/SKILL.md').is_file())
 
 
 if __name__ == '__main__':
