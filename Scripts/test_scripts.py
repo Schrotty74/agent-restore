@@ -426,6 +426,18 @@ class TestBackupAndRestoreScripts(unittest.TestCase):
         self.assertEqual(dest_agents.read_text(encoding='utf-8'), 'original-agents')
         self.assertFalse((self.home / '.codex/config.toml').exists())
 
+    def test_restore_all_recreates_empty_folders(self):
+        zip_path = self.backups / 'empty.zip'
+        with zipfile.ZipFile(zip_path, 'w') as z:
+            z.writestr('claude sicherung/.claude/rules/', '')
+            z.writestr('claude sicherung/.claude/projects/demo/memory/', '')
+
+        with mock.patch.object(Path, 'home', return_value=self.home), zipfile.ZipFile(zip_path) as z:
+            result = restore_mod.restore_all(z, provider='claude', root='claude sicherung/', include_monitor=False)
+        self.assertEqual(result['count'], 2)
+        self.assertTrue((self.home / '.claude/rules').is_dir())
+        self.assertTrue((self.home / '.claude/projects/demo/memory').is_dir())
+
     def test_claude_backup_strips_secrets_and_restore_preserves_login(self):
         # Create local Claude files including secrets that must NOT be backed up
         claude_dir = self.home / '.claude'

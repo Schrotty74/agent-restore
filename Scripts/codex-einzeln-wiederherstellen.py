@@ -465,7 +465,7 @@ def restore(z, selection, provider='codex', root='codex sicherung/', allow_group
     with tempfile.TemporaryDirectory(prefix='.codex-restore-', dir=parent) as tmp:
         stage = Path(tmp) / dest.name
         stage_resolved = stage.resolve(strict=False)
-        is_dir = any(i.filename.startswith(archive_root + '/') and i.filename.rstrip('/') != archive_root for i in entries)
+        is_dir = any(i.filename.startswith(archive_root + '/') for i in entries)
         if is_dir:
             stage.mkdir()
         seen = set()
