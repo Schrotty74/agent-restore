@@ -426,6 +426,39 @@ class TestBackupAndRestoreScripts(unittest.TestCase):
         self.assertEqual(dest_agents.read_text(encoding='utf-8'), 'original-agents')
         self.assertFalse((self.home / '.codex/config.toml').exists())
 
+    def test_ponytail_config_backup_and_restore(self):
+        config = '.config/ponytail/config.json'
+        for rel, text in {
+            config: '{"defaultMode": "lite"}',
+            '.config/ponytail/band/board.html': 'private',
+            '.config/other/token': 'secret',
+            '.claude/plugins/installed_plugins.json': '{"plugins": {"ponytail@ponytail": []}}',
+        }.items():
+            (self.home / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / rel).write_text(text, encoding='utf-8')
+        with mock.patch.object(backup_mod, 'USER_HOME', self.home):
+            spec = backup_mod.PROVIDER_SPECS['claude']
+            zip_path = backup_mod.build_provider_zip(
+                self.stage, 'claude.zip', spec['root'], spec['items'], provider='claude')
+        new_home = Path(self.tmp.name) / 'new-home'
+        new_home.mkdir()
+        with zipfile.ZipFile(zip_path) as z:
+            self.assertEqual([n for n in z.namelist() if '/.config/' in n and n.endswith(('.json', '.html', 'token'))
+                              and not n.startswith('__MACOSX/')], ['claude sicherung/' + config])
+            with mock.patch.object(Path, 'home', return_value=new_home):
+                restore_mod.restore_all(z, provider='claude', root='claude sicherung/', include_monitor=False)
+        self.assertEqual((new_home / config).read_text(encoding='utf-8'), '{"defaultMode": "lite"}')
+
+    def test_ponytail_config_not_restored_without_plugin(self):
+        zip_path = self.backups / 'no-ponytail.zip'
+        with zipfile.ZipFile(zip_path, 'w') as z:
+            z.writestr('claude sicherung/.claude/CLAUDE.md', 'x')
+            z.writestr('claude sicherung/.config/ponytail/config.json', '{}')
+            z.writestr('claude sicherung/.claude/plugins/installed_plugins.json', '{"plugins": {}}')
+        with mock.patch.object(Path, 'home', return_value=self.home), zipfile.ZipFile(zip_path) as z:
+            restore_mod.restore_all(z, provider='claude', root='claude sicherung/', include_monitor=False)
+        self.assertFalse((self.home / '.config').exists())
+
     def test_restore_all_recreates_empty_folders(self):
         zip_path = self.backups / 'empty.zip'
         with zipfile.ZipFile(zip_path, 'w') as z:

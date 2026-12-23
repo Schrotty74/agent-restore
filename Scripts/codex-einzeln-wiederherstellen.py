@@ -21,10 +21,12 @@ from backup_spec import (
     CODEX_FILES,
     LEGACY_MONITOR_PLIST,
     MONITOR_APP,
+    PONYTAIL_CONFIG,
     XCODE_HUMANIZER_NAMES,
     XCODE_LINKS_FILE,
     XCODE_SKILLS,
     XCODE_SKILL_DIRS,
+    ponytail_installed,
 )
 
 SECRET_KEY_RE = re.compile(
@@ -400,6 +402,8 @@ def available(z, provider='codex', root='codex sicherung/'):
                 result.append({'id': p, 'label': label, 'provider': 'claude', 'category': 'files'})
         if not _has_entry(names, root, CLAUDE_MCP_BACKUP) and _has_entry(names, root, '.claude.json'):
             result.append({'id': '.claude.json', 'label': 'Claude Code MCP-Server', 'provider': 'claude', 'category': 'files'})
+        if root + PONYTAIL_CONFIG in names and ponytail_installed(z, root):
+            result.append({'id': PONYTAIL_CONFIG, 'label': 'Ponytail-Einstellungen', 'provider': 'claude', 'category': 'files'})
         for proj_name in _claude_memory_entries(names, root):
             result.append({
                 'id': f'{CLAUDE_PROJECTS_ROOT}/{proj_name}/memory',
@@ -545,6 +549,8 @@ def restore_all(z, provider='codex', root='codex sicherung/', include_monitor=Tr
         selections = [s for s in possible if _has_entry(names, root, s)]
         if CLAUDE_MCP_BACKUP not in selections and _has_entry(names, root, '.claude.json'):
             selections.append('.claude.json')
+        if root + PONYTAIL_CONFIG in names and ponytail_installed(z, root):
+            selections.append(PONYTAIL_CONFIG)
         for proj_name in _claude_memory_entries(names, root):
             selections.append(f'{CLAUDE_PROJECTS_ROOT}/{proj_name}/memory')
         for script_name in _claude_extra_script_entries(names, root):

@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from backup_spec import (
     ALL_PROVIDERS,
     CLAUDE_MCP_BACKUP,
+    PONYTAIL_CONFIG,
     CLAUDE_PROJECTS_ROOT,
     CODEX_ITEMS,
     CODEX_OPTIONAL_ITEMS,
@@ -428,6 +429,11 @@ def build_provider_zip(stage, filename, root_name, items, provider=None):
                 rel = memory_dir.relative_to(USER_HOME).as_posix()
                 _copy_item_tree(memory_dir, folder / rel)
                 copied.append(rel)
+            if (USER_HOME / PONYTAIL_CONFIG).is_file():
+                # Only this file, never the rest of ~/.config. Follows a dotfile symlink to keep the content.
+                (folder / PONYTAIL_CONFIG).parent.mkdir(parents=True)
+                shutil.copy2(USER_HOME / PONYTAIL_CONFIG, folder / PONYTAIL_CONFIG)
+                copied.append(PONYTAIL_CONFIG)
             for script_rel in _claude_settings_script_paths():
                 _copy_item_tree(USER_HOME / script_rel, folder / script_rel)
                 copied.append(script_rel)

@@ -71,6 +71,8 @@ try {
   console.log('Vorhandene Schlüsselbund-Einträge bleiben erhalten; passende fehlende Einträge wurden ergänzt.');
  }
  const gmailFile=join(config,'gmail.json');
+ const savedGmail=join(privateDir,'gmail.json');
+ if (!existsSync(gmailFile) && existsSync(savedGmail)) { copyFileSync(savedGmail,gmailFile,1); chmodSync(gmailFile,0o600); }
  if (!existsSync(gmailFile) && existsSync(join(root,'scripts','configure-gmail.mjs'))) {
   const r=spawnSync(process.execPath,[join(root,'scripts','configure-gmail.mjs')],{cwd:root,env:{...process.env,MACOS_MCP_GMAIL_CONFIG:gmailFile},stdio:'inherit'});
   if (r.status!==0) console.log('Gmail-Zuordnung noch offen: Apple Mail anmelden und Anleitung beachten.');

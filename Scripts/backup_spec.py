@@ -1,4 +1,5 @@
 """Shared provider paths and archive constants for backup and restore scripts."""
+import json
 
 CODEX_ITEMS = [
     '.codex/skills',
@@ -46,6 +47,7 @@ ANTIGRAVITY_FILES = {
 CLAUDE_DESKTOP_SKILLS_PLUGIN = 'Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin'
 CLAUDE_MCP_BACKUP = '.claude/mcp-servers-backup.json'
 CLAUDE_PROJECTS_ROOT = '.claude/projects'
+PONYTAIL_CONFIG = '.config/ponytail/config.json'
 CLAUDE_ITEMS = [
     'Library/Application Support/Claude/claude_desktop_config.json',
     'Library/Application Support/Claude/plugin-list',
@@ -113,3 +115,14 @@ XCODE_SKILL_DIRS = (
 )
 XCODE_LINKS_FILE = 'xcode-skill-links.json'
 XCODE_HUMANIZER_NAMES = ('humanizer', 'humanizer-de')
+
+
+def ponytail_installed(archive, root):
+    try:
+        item = archive.getinfo(root + '.claude/plugins/installed_plugins.json')
+        if item.file_size > 1024 * 1024:
+            return False
+        plugins = json.loads(archive.read(item))['plugins']
+        return any(name.split('@')[0] == 'ponytail' for name in plugins)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False

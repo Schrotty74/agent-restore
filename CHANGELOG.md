@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Include `~/.config/ponytail/config.json` in Claude setup backups and restore it when the backup has the ponytail plugin installed.
+- Restore the saved `gmail.json` from the encrypted Mail backup on a new Mac.
+- Fix restoring backups that contain empty folders.
+
 ## 1.3-beta.4
 
 - Exclude Claude `subagents/` and `tool-results/` `.jsonl` files from the chat list so subagent transcripts no longer replace main chats.

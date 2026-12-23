@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from backup_spec import ALL_PROVIDERS, CLAUDE_MCP_BACKUP, XCODE_LINKS_FILE
+from backup_spec import ALL_PROVIDERS, CLAUDE_MCP_BACKUP, PONYTAIL_CONFIG, XCODE_LINKS_FILE, ponytail_installed
 
 RESTORE = Path(__file__).resolve().parent / 'codex-einzeln-wiederherstellen.py'
 # Not copied 1:1 by design: the readme, the Xcode link list, and the merged MCP config.
@@ -20,9 +20,10 @@ NOT_COPIED = {'WIEDERHERSTELLUNG.txt', XCODE_LINKS_FILE, CLAUDE_MCP_BACKUP}
 
 def mismatches(archive, root, home):
     bad = []
+    skipped = NOT_COPIED if ponytail_installed(archive, root) else NOT_COPIED | {PONYTAIL_CONFIG}
     for info in archive.infolist():
         rel = info.filename.removeprefix(root)
-        if not rel or rel.startswith('__MACOSX/') or rel.rstrip('/') in NOT_COPIED:
+        if not rel or rel.startswith('__MACOSX/') or rel.rstrip('/') in skipped:
             continue
         path = home / rel
         if stat.S_ISLNK(info.external_attr >> 16):
