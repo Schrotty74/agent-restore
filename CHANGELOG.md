@@ -5,6 +5,7 @@
 - Include `~/.config/ponytail/config.json` in Claude setup backups and restore it when the backup has the ponytail plugin installed.
 - Restore the saved `gmail.json` from the encrypted Mail backup on a new Mac.
 - Fix restoring backups that contain empty folders.
+- Fix the Mail recovery aborting on file names that end in a carriage return (Finder `Icon` files).
 
 ## 1.3-beta.4
 

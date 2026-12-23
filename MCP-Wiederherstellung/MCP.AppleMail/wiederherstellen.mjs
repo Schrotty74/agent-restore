@@ -42,8 +42,8 @@ try {
  const credentials = join(privateDir,'mcp-keychain-credentials.json');
  if (![join(source,'package.json'),join(source,'scripts','build.mjs'),mailPath,credentials].every(existsSync)) throw new Error('Backup ist unvollständig.');
  console.log('Prüfe die Sicherung.');
- for (const line of readFileSync(join(mounted,'MANIFEST.sha256'),'utf8').trim().split('\n')) {
-  const match = line.match(/^([a-f0-9]{64})  (.+)$/);
+ for (const line of readFileSync(join(mounted,'MANIFEST.sha256'),'utf8').split('\n').filter(Boolean)) {
+  const match = line.match(/^([a-f0-9]{64})  ([^\n]+)$/);
   if (!match) throw new Error('Backup-Prüfliste ungültig.');
   if (match[2] === '.DS_Store' || match[2].startsWith('.fseventsd/')) continue;
   const path = resolve(mounted,match[2]);

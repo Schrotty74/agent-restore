@@ -3,8 +3,10 @@
 import importlib.util
 import json
 import os
+import shutil
 import sqlite3
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -425,6 +427,19 @@ class TestBackupAndRestoreScripts(unittest.TestCase):
                 restore_mod.restore_all(z, provider='codex', root='codex sicherung/', include_monitor=False)
         self.assertEqual(dest_agents.read_text(encoding='utf-8'), 'original-agents')
         self.assertFalse((self.home / '.codex/config.toml').exists())
+
+    @unittest.skipUnless(shutil.which('node'), 'node fehlt')
+    def test_mail_restore_reads_manifest_with_cr_filename(self):
+        (self.stage / 'a').write_text('a', encoding='utf-8')
+        (self.stage / 'z').mkdir()
+        (self.stage / 'z/Icon\r').write_text('icon', encoding='utf-8')  # letzte Zeile der Liste
+        backup_mod.manifest(self.stage)
+        mjs = (SCRIPTS_DIR.parent / 'MCP-Wiederherstellung/MCP.AppleMail/wiederherstellen.mjs').read_text(encoding='utf-8')
+        lines = [l for l in mjs.split('\n') if 'MANIFEST.sha256' in l or 'const match = line.match' in l]
+        script = ("const {readFileSync}=require('fs'),{join}=require('path'),mounted=process.argv[1];let n=0;\n"
+                  + '\n'.join(lines) + '\nif(!match)process.exit(1);n++}console.log(n)')
+        run = subprocess.run(['node', '-e', script, str(self.stage)], capture_output=True, text=True)
+        self.assertEqual(run.stdout.strip(), '2', run.stderr)
 
     def test_ponytail_config_backup_and_restore(self):
         config = '.config/ponytail/config.json'
