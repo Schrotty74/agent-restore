@@ -6,7 +6,7 @@ Agent Restore (früher Codex Restore) sichert KI-Einstellungen und lokale Chats 
 
 Die technische Bundle-ID (`io.github.schrotty74.codexrestore`) bleibt unverändert, damit bestehende Einstellungen und Sicherungsziele erhalten bleiben.
 
-[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.3) unterstützt zusätzlich Antigravity und Claude. Die [stabile Version 1.2](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) heißt noch Codex Restore und unterstützt Codex und MCPs.
+[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.5) unterstützt zusätzlich Antigravity und Claude. Die [stabile Version 1.2](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) heißt noch Codex Restore und unterstützt Codex und MCPs.
 
 ## Funktionen
 
@@ -34,7 +34,7 @@ Lade die DMG unter [Releases](https://github.com/Schrotty74/agent-restore/releas
 | --- | --- |
 | Codex | `codex sicherung <Datum>.zip`: Skills, Plugins, Einstellungen, Anweisungen, Hooks und die Skill-Sperrdatei. Unverschlüsselt; kann vertrauliche Einstellungen enthalten. |
 | Google Antigravity | `antigravity sicherung <Datum>.zip`: `.gemini/GEMINI.md`, `config.json`, `mcp_config.json`, vorhandene Hooks/Regeln/Projekte/Sidecars, Skills und Plugins. Cookies, Tokens und Caches (`~/Library/Application Support/Antigravity/`, `~/.gemini/antigravity/cache/`, `node_modules`) werden ausgeschlossen. Unverschlüsselt. |
-| Claude | `claude sicherung <Datum>.zip`: `claude_desktop_config.json`, `config.json`, `plugin-list`, das Desktop-Skills-Plugin sowie vorhandene `.claude`-Einstellungen, Skills, Agents, Commands, Plugins und Hooks. Cookies, Local Storage und Caches werden ausgeschlossen. Unverschlüsselt. |
+| Claude | `claude sicherung <Datum>.zip`: `claude_desktop_config.json`, `plugin-list`, das Desktop-Skills-Plugin, vorhandene `.claude`-Einstellungen, Skills, Agents, Commands, Plugins, Hooks, Projekt-Memory und Texte geplanter Aufgaben sowie bereinigte MCP-Server-Einträge. Cookies, Local Storage und Caches werden ausgeschlossen. Unverschlüsselt. |
 | [Apple Mail MCP](https://github.com/Schrotty74/apple-mail-mcp) | Server, Mail-MCP-Konfiguration und zugehörige Zugangsdaten in einem passwortgeschützten Image. |
 | PhotoCraft und WordCraft | Der jeweilige Server und die zugehörige App. |
 | Pixelmator Pro MCP | Der MCP-Server. Pixelmator Pro wird gesondert installiert. |

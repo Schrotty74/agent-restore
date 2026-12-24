@@ -6,7 +6,7 @@ Agent Restore (formerly Codex Restore) backs up and restores AI tool settings an
 
 The bundle identifier (`io.github.schrotty74.codexrestore`) stays the same so existing preferences and backup folders carry over.
 
-[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.3) adds Antigravity and Claude support. The [stable 1.2 release](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) is still called Codex Restore and supports Codex and MCPs.
+[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.5) adds Antigravity and Claude support. The [stable 1.2 release](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) is still called Codex Restore and supports Codex and MCPs.
 
 ## Features
 
@@ -36,7 +36,7 @@ Open the **KI & MCPs** tab for setup backups.
 | --- | --- |
 | Codex | `codex sicherung <date>.zip`: skills, plugins, settings, instructions, hooks, and the skill lock file. Unencrypted; may contain sensitive configuration. |
 | Google Antigravity | `antigravity sicherung <date>.zip`: `.gemini/GEMINI.md`, `config.json`, `mcp_config.json`, existing hooks/rules/projects/sidecars, skills, and plugins. Cookies, tokens, and caches (`~/Library/Application Support/Antigravity/`, `~/.gemini/antigravity/cache/`, `node_modules`) are excluded. Unencrypted. |
-| Claude | `claude sicherung <date>.zip`: `claude_desktop_config.json`, `config.json`, `plugin-list`, the Desktop skills plugin, and existing `.claude` settings, skills, agents, commands, plugins, and hooks. Cookies, Local Storage, and caches are excluded. Unencrypted. |
+| Claude | `claude sicherung <date>.zip`: `claude_desktop_config.json`, `plugin-list`, the Desktop skills plugin, existing `.claude` settings, skills, agents, commands, plugins, hooks, project memory and scheduled task texts, and sanitized MCP server entries. Cookies, Local Storage, and caches are excluded. Unencrypted. |
 | [Apple Mail MCP](https://github.com/Schrotty74/apple-mail-mcp) | Server, Mail MCP configuration, and referenced credentials in a password-protected disk image. |
 | PhotoCraft and WordCraft | The respective server and app. |
 | Pixelmator Pro MCP | The MCP server. Install Pixelmator Pro separately. |

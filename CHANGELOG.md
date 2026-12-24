@@ -1,15 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.3-beta.5
 
-- Keep the setup restore window compact and let its list use the free space, so short lists no longer show a scrollbar.
-- Show one Claude plugins entry with the installed plugin names in the restore list instead of the internal files of `~/.claude/plugins`.
-- Leave empty Claude memory folders out of backups and hide them in the restore list.
-- Include `~/.claude/scheduled-tasks` and the humanizer upload record (`~/Library/Application Support/humanizer-cloud-update`) in Claude setup backups. Restoring keeps newer and local-only files and reminds you to set up the scheduled tasks again.
-- Include `~/.config/ponytail/config.json` in Claude setup backups and restore it when the backup has the ponytail plugin installed.
-- Restore the saved `gmail.json` from the encrypted Mail backup on a new Mac.
-- Fix restoring backups that contain empty folders.
-- Fix the Mail recovery aborting on file names that end in a carriage return (Finder `Icon` files).
+- Claude setup backups now include the texts of scheduled tasks (`~/.claude/scheduled-tasks`) and the Humanizer upload record (`~/Library/Application Support/humanizer-cloud-update`). Restoring them keeps newer files and files that exist only on the Mac. Schedules are not stored in these folders, so the app reminds you to set up the tasks again.
+- Claude setup backups include `~/.config/ponytail/config.json`. It is restored when the backup has the ponytail plugin installed.
+- The restore list shows one entry for Claude plugins, with their names, instead of the internal files of `~/.claude/plugins`.
+- Empty Claude memory folders are no longer backed up or listed.
+- The setup restore window stays compact, and short lists no longer show a scrollbar.
+- The chat restore dialog is narrower and says only once that a chat already exists.
+- Fixed: restoring a backup with empty folders failed.
+- Fixed: the saved `gmail.json` from the encrypted Mail backup was not restored on a new Mac.
+- Fixed: Mail recovery stopped on file names ending in a carriage return, such as Finder `Icon` files.
 
 ## 1.3-beta.4
 

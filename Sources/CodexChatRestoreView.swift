@@ -12,6 +12,7 @@ struct CodexChatRestoreView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Wähle den Sicherungsordner eines einzelnen Chats oder seine Sitzungsdatei (Codex, Antigravity oder Claude).")
+                .fixedSize(horizontal: false, vertical: true)
             if let restored {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(
@@ -50,7 +51,7 @@ struct CodexChatRestoreView: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 470)
+        .frame(width: 470)
         .backupWindowTheme(theme)
     }
 

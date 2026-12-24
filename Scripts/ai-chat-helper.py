@@ -307,7 +307,7 @@ def restore_antigravity(source_path):
             'id': cid,
             'provider': 'antigravity',
             'alreadyPresent': True,
-            'note': 'Der Chat ist bereits vorhanden. Antigravity bei Bedarf neu starten.',
+            'note': 'Antigravity bei Bedarf neu starten.',
         }
 
     created = []
@@ -754,7 +754,6 @@ def restore_claude(source_path):
             'id': sid,
             'provider': 'claude',
             'alreadyPresent': True,
-            'note': 'Der Chat ist bereits vorhanden.',
         }
     target_dir.mkdir(parents=True, exist_ok=True)
     created = []
