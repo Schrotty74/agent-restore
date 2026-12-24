@@ -13,12 +13,14 @@ private struct RestoreResult: Decodable {
     let destination: String
     let previous: String?
     let monitorMessage: String?
+    let hint: String?
 }
 
 private struct RestoreAllResult: Decodable {
     let count: Int
     let previous: [String]
     let monitorMessage: String?
+    let hint: String?
 }
 
 private enum RestoreScope: CaseIterable, Identifiable {
@@ -252,6 +254,7 @@ struct CodexRestoreView: View {
                 message = "Wiederhergestellt: \(result.destination)"
                 if let previous = result.previous { message += "\n\nVorheriger Stand gesichert: \(previous)" }
                 if let monitorMessage = result.monitorMessage { message += "\n\n" + monitorMessage }
+                if let hint = result.hint { message += "\n\n" + hint }
             } catch {
                 message = "Das Ergebnis konnte nicht gelesen werden."
             }
@@ -272,6 +275,7 @@ struct CodexRestoreView: View {
                 }
                 if let monitorMessage = result.monitorMessage { message += "\n\n" + monitorMessage }
                 message += "\n\nBitte \(archiveProviderName) neu starten."
+                if let hint = result.hint { message += "\n\n" + hint }
             } catch {
                 message = "Das Ergebnis konnte nicht gelesen werden."
             }

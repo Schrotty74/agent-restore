@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Include `~/.claude/scheduled-tasks` and the humanizer upload record (`~/Library/Application Support/humanizer-cloud-update`) in Claude setup backups. Restoring keeps newer and local-only files and reminds you to set up the scheduled tasks again.
 - Include `~/.config/ponytail/config.json` in Claude setup backups and restore it when the backup has the ponytail plugin installed.
 - Restore the saved `gmail.json` from the encrypted Mail backup on a new Mac.
 - Fix restoring backups that contain empty folders.

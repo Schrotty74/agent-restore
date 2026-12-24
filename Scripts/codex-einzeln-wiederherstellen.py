@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -18,8 +19,10 @@ from backup_spec import (
     CLAUDE_FILES,
     CLAUDE_MCP_BACKUP,
     CLAUDE_PROJECTS_ROOT,
+    CLAUDE_SCHEDULED_TASKS,
     CODEX_FILES,
     LEGACY_MONITOR_PLIST,
+    MERGED_ITEMS,
     MONITOR_APP,
     PONYTAIL_CONFIG,
     XCODE_HUMANIZER_NAMES,
@@ -246,6 +249,34 @@ def register_monitor(destination):
     except (OSError, subprocess.TimeoutExpired):
         pass
     return 'Codex Monitor wurde installiert. Die Anmeldung bei macOS ist fehlgeschlagen.'
+
+
+TASKS_HINT = (
+    'Claude-Aufgaben müssen neu angelegt werden. In Claude sagen: Lege aus '
+    '~/.claude/scheduled-tasks/<Name>/SKILL.md wieder eine geplante Aufgabe an und frag mich nach dem Zeitplan.'
+)
+
+
+def _keep_newer(entries, archive_root, stage, dest):
+    # shortcut: ZIP times are local time with 2 s steps; a time zone change between backup and restore can skew this.
+    times = {}
+    for info in entries:
+        if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16):
+            continue
+        relative = info.filename[len(archive_root):].lstrip('/')
+        times[relative] = time.mktime(info.date_time + (0, 0, -1))
+        os.utime(stage / relative, (times[relative], times[relative]))
+    for current in dest.rglob('*'):
+        if current.is_dir() and not current.is_symlink():
+            continue
+        relative = current.relative_to(dest).as_posix()
+        if relative in times and current.lstat().st_mtime <= times[relative]:
+            continue
+        target = stage / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        shutil.copy2(current, target, follow_symlinks=False)
 
 
 def replace_item(stage, dest):
@@ -523,8 +554,13 @@ def restore(z, selection, provider='codex', root='codex sicherung/', allow_group
             os.symlink(safe_target, link_path)
         if not stage.exists():
             raise ValueError('Bestandteil konnte nicht gelesen werden.')
+        if selection in MERGED_ITEMS and is_dir and dest.is_dir():
+            _keep_newer(entries, archive_root, stage, dest)
         previous = replace_item(stage, dest)
-        return {'destination': str(dest), 'previous': str(previous) if previous else None}
+        result = {'destination': str(dest), 'previous': str(previous) if previous else None}
+        if selection == CLAUDE_SCHEDULED_TASKS:
+            result['hint'] = TASKS_HINT
+        return result
 
 
 def restore_all(z, provider='codex', root='codex sicherung/', include_monitor=True):
@@ -584,6 +620,8 @@ def restore_all(z, provider='codex', root='codex sicherung/', include_monitor=Tr
             raise RuntimeError('Wiederherstellung fehlgeschlagen; Rücksetzen unvollständig: ' + '; '.join(errors)) from exc
         raise RuntimeError('Wiederherstellung fehlgeschlagen; bisherige Bestandteile wurden zurückgesetzt: ' + str(exc)) from exc
     result = {'count': len(completed), 'previous': [r['previous'] for r in completed if r['previous']]}
+    if CLAUDE_SCHEDULED_TASKS in selections:
+        result['hint'] = TASKS_HINT
     if MONITOR_APP in selections:
         result['monitorMessage'] = register_monitor(completed[len(selections) - 1]['destination'])
     return result

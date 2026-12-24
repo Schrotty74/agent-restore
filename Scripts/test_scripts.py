@@ -474,6 +474,47 @@ class TestBackupAndRestoreScripts(unittest.TestCase):
             restore_mod.restore_all(z, provider='claude', root='claude sicherung/', include_monitor=False)
         self.assertFalse((self.home / '.config').exists())
 
+    def test_scheduled_tasks_backup_and_restore_keeps_newer_files(self):
+        tasks = '.claude/scheduled-tasks'
+        uploads = 'Library/Application Support/humanizer-cloud-update/uploaded.txt'
+        files = {'.claude/CLAUDE.md': 'x', tasks + '/a/SKILL.md': 'a', tasks + '/b/SKILL.md': 'b', uploads: 'v1'}
+        for rel, text in files.items():
+            (self.home / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / rel).write_text(text, encoding='utf-8')
+        with mock.patch.object(backup_mod, 'USER_HOME', self.home):
+            spec = backup_mod.PROVIDER_SPECS['claude']
+            zip_path = backup_mod.build_provider_zip(
+                self.stage, 'claude.zip', spec['root'], spec['items'], provider='claude')
+        new_home = Path(self.tmp.name) / 'tasks-new-home'
+        new_home.mkdir()
+
+        def restore():
+            with mock.patch.object(Path, 'home', return_value=new_home), zipfile.ZipFile(zip_path) as z:
+                return restore_mod.restore_all(z, provider='claude', root='claude sicherung/', include_monitor=False)
+
+        self.assertIn('neu angelegt', restore()['hint'])
+        for rel, text in files.items():
+            self.assertEqual((new_home / rel).read_text(), text)
+        (new_home / tasks / 'a/SKILL.md').write_text('newer')
+        os.utime(new_home / tasks / 'b/SKILL.md', (0, 0))
+        (new_home / tasks / 'b/SKILL.md').write_text('older')
+        os.utime(new_home / tasks / 'b/SKILL.md', (0, 0))
+        (new_home / tasks / 'local').mkdir()
+        (new_home / tasks / 'local/SKILL.md').write_text('local')
+        future = os.path.getmtime(new_home / tasks / 'a/SKILL.md') + 60
+        os.utime(new_home / tasks / 'a/SKILL.md', (future, future))
+        restore()
+        read = lambda name: (new_home / tasks / name / 'SKILL.md').read_text()
+        self.assertEqual((read('a'), read('b'), read('local')), ('newer', 'b', 'local'))
+
+    def test_restore_without_scheduled_tasks_has_no_hint(self):
+        zip_path = self.backups / 'no-tasks.zip'
+        with zipfile.ZipFile(zip_path, 'w') as z:
+            z.writestr('claude sicherung/.claude/CLAUDE.md', 'x')
+        with mock.patch.object(Path, 'home', return_value=self.home), zipfile.ZipFile(zip_path) as z:
+            result = restore_mod.restore_all(z, provider='claude', root='claude sicherung/', include_monitor=False)
+        self.assertNotIn('hint', result)
+
     def test_restore_all_recreates_empty_folders(self):
         zip_path = self.backups / 'empty.zip'
         with zipfile.ZipFile(zip_path, 'w') as z:

@@ -48,6 +48,10 @@ CLAUDE_DESKTOP_SKILLS_PLUGIN = 'Library/Application Support/Claude/local-agent-m
 CLAUDE_MCP_BACKUP = '.claude/mcp-servers-backup.json'
 CLAUDE_PROJECTS_ROOT = '.claude/projects'
 PONYTAIL_CONFIG = '.config/ponytail/config.json'
+CLAUDE_SCHEDULED_TASKS = '.claude/scheduled-tasks'
+HUMANIZER_UPLOADS = 'Library/Application Support/humanizer-cloud-update'
+# Restored file by file: newer or local-only files stay.
+MERGED_ITEMS = (CLAUDE_SCHEDULED_TASKS, HUMANIZER_UPLOADS)
 CLAUDE_ITEMS = [
     'Library/Application Support/Claude/claude_desktop_config.json',
     'Library/Application Support/Claude/plugin-list',
@@ -67,6 +71,8 @@ CLAUDE_ITEMS = [
     '.claude/output-styles',
     '.claude/workflows',
     '.claude/plans',
+    CLAUDE_SCHEDULED_TASKS,
+    HUMANIZER_UPLOADS,
 ]
 CLAUDE_FILES = {
     'Library/Application Support/Claude/claude_desktop_config.json': 'Claude Desktop MCP & Config',
@@ -85,6 +91,8 @@ CLAUDE_FILES = {
     '.claude/output-styles': 'Output-Styles',
     '.claude/workflows': 'Workflows',
     '.claude/plans': 'Pläne',
+    CLAUDE_SCHEDULED_TASKS: 'Geplante Aufgaben (Texte)',
+    HUMANIZER_UPLOADS: 'Humanizer-Cloud-Merkdatei',
 }
 
 PROVIDER_SPECS = {
