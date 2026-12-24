@@ -144,7 +144,7 @@ struct CodexRestoreView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
         }
-        .frame(minWidth: 540, minHeight: 500)
+        .frame(minWidth: 540, idealWidth: 620, maxWidth: 720, minHeight: 500, idealHeight: 640, maxHeight: 760)
         .backupWindowTheme(theme)
         .onAppear { model.restoreWindowOpen = true }
         .onDisappear { model.restoreWindowOpen = false }
@@ -173,7 +173,6 @@ struct CodexRestoreView: View {
     private var restoreItemList: some View {
         let visibleItems = filteredItems
         let rowHeight: CGFloat = 28
-        let listHeight = CGFloat(min(visibleItems.count, 10)) * rowHeight + 16
 
         return List(visibleItems, selection: $selected) { item in
             let label = item.label.replacingOccurrences(of: "Skill: ", with: "")
@@ -187,7 +186,7 @@ struct CodexRestoreView: View {
         .alternatingRowBackgrounds(.disabled)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, rowHeight)
-        .frame(idealHeight: listHeight, maxHeight: listHeight)
+        .frame(maxHeight: .infinity)
         .themePanel(glass: false, dark: colorScheme == .dark, radius: 12, palette: palette)
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }

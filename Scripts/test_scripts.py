@@ -515,6 +515,30 @@ class TestBackupAndRestoreScripts(unittest.TestCase):
             result = restore_mod.restore_all(z, provider='claude', root='claude sicherung/', include_monitor=False)
         self.assertNotIn('hint', result)
 
+    def test_empty_memory_folders_are_not_backed_up_or_listed(self):
+        for rel in ('.claude/projects/empty/memory', '.claude/projects/full/memory'):
+            (self.home / rel).mkdir(parents=True)
+        (self.home / '.claude/projects/full/memory/MEMORY.md').write_text('x')
+        with mock.patch.object(backup_mod, 'USER_HOME', self.home):
+            self.assertEqual([d.parent.name for d in backup_mod._claude_project_memory_dirs()], ['full'])
+        root = 'claude sicherung/'
+        names = [root + '.claude/projects/empty/memory/', root + '.claude/projects/full/memory/MEMORY.md']
+        items = [{'id': f'.claude/projects/{n}/memory'} for n in ('empty', 'full')]
+        self.assertEqual(restore_mod._without_empty_memory(items, names, root), items[1:])
+
+    def test_claude_plugins_are_listed_once_with_their_names(self):
+        zip_path = self.backups / 'plugins.zip'
+        with zipfile.ZipFile(zip_path, 'w') as z:
+            z.writestr('claude sicherung/.claude/plugins/installed_plugins.json',
+                       '{"plugins": {"ponytail@ponytail": [], "humanizer@humanizer": []}}')
+            z.writestr('claude sicherung/.claude/plugins/cache/ponytail/x', 'x')
+        with mock.patch.object(Path, 'home', return_value=self.home), zipfile.ZipFile(zip_path) as z:
+            items = restore_mod.available(z, provider='claude', root='claude sicherung/')
+            self.assertEqual([i['label'] for i in items if i['category'] == 'plugins'],
+                             ['Claude-Plugins: humanizer, ponytail'])
+            restore_mod.restore(z, '.claude/plugins', provider='claude', root='claude sicherung/')
+        self.assertEqual((self.home / '.claude/plugins/cache/ponytail/x').read_text(), 'x')
+
     def test_restore_all_recreates_empty_folders(self):
         zip_path = self.backups / 'empty.zip'
         with zipfile.ZipFile(zip_path, 'w') as z:

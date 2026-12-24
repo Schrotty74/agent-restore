@@ -323,8 +323,8 @@ private struct DashboardActionStyle: LabeledContentStyle {
         Window("KI-Sicherung wiederherstellen", id: "codex-restore") {
             CodexRestoreView().environment(model)
         }
-        .defaultSize(width: 620, height: 500)
-        .windowResizability(.contentMinSize)
+        .defaultSize(width: 620, height: 640)
+        .windowResizability(.contentSize)
         Window("KI-Chats sichern", id: "codex-chat-backup") {
             CodexChatBackupView()
         }

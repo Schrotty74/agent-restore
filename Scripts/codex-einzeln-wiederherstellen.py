@@ -29,6 +29,7 @@ from backup_spec import (
     XCODE_LINKS_FILE,
     XCODE_SKILLS,
     XCODE_SKILL_DIRS,
+    installed_plugins,
     ponytail_installed,
 )
 
@@ -68,6 +69,15 @@ def _claude_memory_entries(names, root):
         if len(rest) >= 2 and rest[1] == 'memory' and not rest[0].startswith('.'):
             found.add(rest[0])
     return sorted(found)
+
+
+def _without_empty_memory(items, names, root):
+    # Hidden in the list only: restore-all still recreates the empty folders of older backups.
+    return [
+        i for i in items
+        if not (i['id'].startswith(CLAUDE_PROJECTS_ROOT + '/') and i['id'].endswith('/memory'))
+        or any(n.startswith(root + i['id'] + '/') and not n.endswith(('/', '/.DS_Store')) for n in names)
+    ]
 
 
 def _claude_extra_script_entries(names, root):
@@ -449,6 +459,11 @@ def available(z, provider='codex', root='codex sicherung/'):
                 'provider': 'claude',
                 'category': 'files',
             })
+        if _has_entry(names, root, '.claude/plugins'):
+            # One entry: cache, registry and marketplaces only work together.
+            plugins = ', '.join(installed_plugins(z, root))
+            label = 'Claude-Plugins: ' + plugins if plugins else 'Claude-Plugins (alle)'
+            result.append({'id': '.claude/plugins', 'label': label, 'provider': 'claude', 'category': 'plugins'})
         if _has_entry(names, root, CLAUDE_DESKTOP_SKILLS_PLUGIN):
             result.append({'id': CLAUDE_DESKTOP_SKILLS_PLUGIN, 'label': 'Desktop Skills-Plugin', 'provider': 'claude', 'category': 'skills'})
         for n in names:
@@ -459,10 +474,6 @@ def available(z, provider='codex', root='codex sicherung/'):
                 name = p.parts[2]
                 if not name.startswith('.') and len(p.parts) >= 4:
                     result.append({'id': '.claude/skills/' + name, 'label': 'Skill: ' + name, 'provider': 'claude', 'category': 'skills'})
-            if len(p.parts) >= 3 and p.parts[:2] == ('.claude', 'plugins'):
-                name = p.parts[2]
-                if not name.startswith('.'):
-                    result.append({'id': '.claude/plugins/' + name, 'label': 'Plugin: ' + name, 'provider': 'claude', 'category': 'plugins'})
     seen = set()
     out = []
     for item in result:
@@ -639,7 +650,7 @@ def main():
         names = z.namelist()
         provider, root = _detect_archive(names)
         if sys.argv[1] == 'list' and len(sys.argv) == 3:
-            result = available(z, provider=provider, root=root)
+            result = _without_empty_memory(available(z, provider=provider, root=root), names, root)
             if not result:
                 raise ValueError('Keine wiederherstellbaren Bestandteile im Backup gefunden.')
         elif sys.argv[1] == 'restore' and len(sys.argv) == 4:

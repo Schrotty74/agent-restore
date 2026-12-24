@@ -125,12 +125,17 @@ XCODE_LINKS_FILE = 'xcode-skill-links.json'
 XCODE_HUMANIZER_NAMES = ('humanizer', 'humanizer-de')
 
 
-def ponytail_installed(archive, root):
+def installed_plugins(archive, root):
     try:
         item = archive.getinfo(root + '.claude/plugins/installed_plugins.json')
         if item.file_size > 1024 * 1024:
-            return False
+            return []
         plugins = json.loads(archive.read(item))['plugins']
-        return any(name.split('@')[0] == 'ponytail' for name in plugins)
+        names = {name.split('@')[0] for name in plugins}
+        return sorted(n for n in names if n and len(n) <= 100 and n.isprintable())
     except (KeyError, TypeError, ValueError, AttributeError):
-        return False
+        return []
+
+
+def ponytail_installed(archive, root):
+    return 'ponytail' in installed_plugins(archive, root)

@@ -233,7 +233,8 @@ def _claude_project_memory_dirs():
         return []
     found = []
     for memory_dir in sorted(projects_root.glob('*/memory')):
-        if memory_dir.is_dir() and not memory_dir.is_symlink():
+        if (memory_dir.is_dir() and not memory_dir.is_symlink()
+                and any(p.is_file() and p.name != '.DS_Store' for p in memory_dir.rglob('*'))):
             found.append(memory_dir)
     return found
 
