@@ -17,10 +17,10 @@ struct ContentView: View {
     @AppStorage("backupTheme") private var theme = BackupTheme.system
     @AppStorage("localBackupFolder") private var localBackupFolder = ""
     @AppStorage("secondBackupFolder") private var secondBackupFolder = ""
-    @AppStorage("backupIncludeCodex") private var includeCodex = AIProvider.codex.isInstalledLocally
-    @AppStorage("backupIncludeAntigravity") private var includeAntigravity = AIProvider.antigravity.isInstalledLocally
-    @AppStorage("backupIncludeClaude") private var includeClaude = AIProvider.claude.isInstalledLocally
-    @AppStorage("backupIncludeMCPs") private var includeMCPs = true
+    @AppStorage("backupIncludeCodex") private var includeCodex = false
+    @AppStorage("backupIncludeAntigravity") private var includeAntigravity = false
+    @AppStorage("backupIncludeClaude") private var includeClaude = false
+    @AppStorage("backupIncludeMCPs") private var includeMCPs = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -97,6 +97,8 @@ struct ContentView: View {
         }
         .foregroundStyle(ink)
         .ivoryContentAppearance(theme)
+        // Without saved values the .command starter would pick the installed AIs itself.
+        .onAppear { persistProviderPreferences() }
         .onChange(of: includeCodex) { persistProviderPreferences() }
         .onChange(of: includeAntigravity) { persistProviderPreferences() }
         .onChange(of: includeClaude) { persistProviderPreferences() }

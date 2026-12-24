@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New users start with Codex, Antigravity, Claude and MCPs all unchecked for backup.
+
 ## 1.3-beta.5
 
 - Claude setup backups now include the texts of scheduled tasks (`~/.claude/scheduled-tasks`) and the Humanizer upload record (`~/Library/Application Support/humanizer-cloud-update`). Restoring them keeps newer files and files that exist only on the Mac. Schedules are not stored in these folders, so the app reminds you to set up the tasks again.

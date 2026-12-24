@@ -34,22 +34,4 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable, Sendable {
     var supportsArchivedChats: Bool {
         true
     }
-
-    var isInstalledLocally: Bool {
-        let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
-        switch self {
-        case .codex:
-            if let path = ProcessInfo.processInfo.environment["CODEX_HOME"], path.hasPrefix("/") {
-                return fm.fileExists(atPath: path)
-            }
-            return fm.fileExists(atPath: home.appendingPathComponent(".codex").path)
-        case .antigravity:
-            return fm.fileExists(atPath: home.appendingPathComponent(".gemini/config").path)
-                || fm.fileExists(atPath: home.appendingPathComponent(".gemini/antigravity").path)
-        case .claude:
-            return fm.fileExists(atPath: home.appendingPathComponent("Library/Application Support/Claude").path)
-                || fm.fileExists(atPath: home.appendingPathComponent(".claude").path)
-        }
-    }
 }
