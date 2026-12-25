@@ -41,7 +41,7 @@ Lade die DMG unter [Releases](https://github.com/Schrotty74/agent-restore/releas
 
 Die MCP-Server liegen gemeinsam unter `MCP-Wiederherstellung`; die anbieterspezifische MCP-Konfiguration steckt jeweils im eigenen KI-ZIP.
 
-Für den MCP-Teil aktualisiert der Sicherungslauf eine bestehende Einrichtung. Jedes gewählte Ziel braucht die vier MCP-Wiederherstellungsordner mit ihren Startern und aktuellen Archiven, das erste Ziel zusätzlich ein kompatibles verschlüsseltes Mail-Image und (bei aktivem Codex-Backup) ein vorhandenes Codex-ZIP. Details stehen in den [Bau- und Einrichtungshinweisen](BUILD.md) und der [Anleitung für den MCP-Server-Ordner](MCP-Wiederherstellung/MCP-Server-Ort.md).
+Für Antigravity- und Claude-Sicherungen ohne MCPs reicht ein leerer Sicherungsordner. Für Codex- und MCP-Sicherungen aktualisiert der Lauf eine bestehende Einrichtung: Bei aktivem MCP-Backup braucht jedes gewählte Ziel die vier MCP-Wiederherstellungsordner mit ihren Startern und aktuellen Archiven; das erste Ziel braucht zusätzlich ein kompatibles verschlüsseltes Mail-Image und (bei aktivem Codex-Backup) ein vorhandenes Codex-ZIP. Wie du dieses erste Sicherungs-Layout ohne alte Archive anlegst, steht in den [Einrichtungshinweisen](BUILD.md#first-time-backup-layout-without-existing-archives) und in der [Anleitung für den MCP-Server-Ordner](MCP-Wiederherstellung/MCP-Server-Ort.md).
 
 ## Wiederherstellen
 

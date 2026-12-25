@@ -20,6 +20,37 @@ Select a local backup folder and, optionally, a second folder. When MCP backups 
 
 See the [shared MCP directory guide](MCP-Wiederherstellung/MCP-Server-Ort.md) and each server's `ANLEITUNG.md` for details. Keep your existing launchers if they were customized for your archives.
 
+## First-time backup layout (without existing archives)
+
+If you are starting with an empty backup folder, the required setup depends on which checkboxes you enable in **KI & MCPs**:
+
+- **Antigravity and/or Claude only (MCPs unchecked):** No pre-existing archives are needed. Create an empty local backup folder (and, if desired, a second separate folder not nested inside the first), select it in Agent Restore, and start the backup.
+- **Codex (MCPs unchecked):** Codex requires the six local paths (`~/.codex/skills`, `~/.codex/plugins`, `~/.codex/config.toml`, `~/.codex/AGENTS.md`, `~/.codex/hooks.json`, and `~/.agents/.skill-lock.json`) plus one recognized Codex ZIP in the first backup folder. To create a minimal seed archive before the first run:
+
+  ```sh
+  BACKUP_DIR="/path/to/local backup folder"
+  TMP_SEED=$(mktemp -d)
+  mkdir -p "$TMP_SEED/codex sicherung/.codex"
+  cp "$HOME/.codex/AGENTS.md" "$TMP_SEED/codex sicherung/.codex/AGENTS.md"
+  /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
+    "$TMP_SEED/codex sicherung" "$BACKUP_DIR/codex sicherung.zip"
+  rm -rf "$TMP_SEED"
+  ```
+
+  The first backup run uses this seed archive and writes a full `codex sicherung <date>.zip`.
+
+- **Adding MCP backups (MCPs checked):**
+  1. Ensure the local MCP setup is in place: `~/.config/mcp-server/root` pointing to a server directory containing only `macos-mcp`, `PhotoCraft`, `WordCraft`, and `PixelmatorPro`; `~/.local/bin/mcp-server-start`; `~/.config/macos-mcp/mail.json` with valid Keychain references; and `/Applications/PhotoCraft.app` plus `/Applications/WordCraft.app`.
+  2. Copy `MCP-Wiederherstellung/` from this repository into each selected backup folder.
+  3. Create one encrypted sparse image inside `MCP-Wiederherstellung/MCP.AppleMail/` named `MCP Plugin Backup Finder <YYYY-MM-DD HH-MM-SS>.sparseimage` containing three directories at its root: `source/` (with `package.json` matching `macos-mcp/package.json` and `scripts/build.mjs`), `installed-snapshot/`, and `local-private/`.
+  4. In `MCP.PhotoCraft/`, `MCP.WordCraft/`, and `MCP.PixelmatorPro/`, create an initial `<Name>.tar.gz` and matching `<Name>.sha256` (so the first run can rotate them into `Vorherige Sicherung/`). If you use a second backup folder, copy the same initial image and `.tar.gz`/`.sha256` files there as well.
+
+Before running the first backup, verify all prerequisites without modifying any files:
+
+```sh
+./Scripts/"Alle Codex- und MCP-Backups.command" --check
+```
+
 ## Run a backup from Terminal
 
 Select the local backup folder in Agent Restore and, optionally, a second folder. Double-click `Scripts/Alle Codex- und MCP-Backups.command` in Finder, or run it from the repository folder:

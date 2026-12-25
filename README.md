@@ -43,7 +43,7 @@ Open the **KI & MCPs** tab for setup backups.
 
 The MCP servers themselves are stored once under `MCP-Wiederherstellung`, while each provider's MCP configuration is backed up inside that provider's ZIP.
 
-For MCP backups, the run refreshes an established layout. Each selected destination needs the four MCP recovery folders, their launchers, and current archives. The first destination also needs a compatible encrypted Mail image and, when Codex is selected, an existing Codex ZIP. See the [build and setup notes](BUILD.md) and [recovery instructions](MCP-Wiederherstellung/MCP-Server-Ort.md).
+For Antigravity and Claude backups without MCPs, an empty backup folder works right away. For Codex and MCP backups, the run refreshes an established layout: each selected destination needs the four MCP recovery folders, their launchers, and current archives (when MCPs are enabled); the first destination also needs a compatible encrypted Mail image and, when Codex is selected, an existing Codex ZIP. See [creating the first backup layout](BUILD.md#first-time-backup-layout-without-existing-archives) and [recovery instructions](MCP-Wiederherstellung/MCP-Server-Ort.md).
 
 ## Restore
 
