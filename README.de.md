@@ -6,7 +6,7 @@ Agent Restore (früher Codex Restore) sichert KI-Einstellungen und lokale Chats 
 
 Die technische Bundle-ID (`io.github.schrotty74.codexrestore`) bleibt unverändert, damit bestehende Einstellungen und Sicherungsziele erhalten bleiben.
 
-[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.5) unterstützt zusätzlich Antigravity und Claude. Die [stabile Version 1.2](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) heißt noch Codex Restore und unterstützt Codex und MCPs.
+[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.7) unterstützt zusätzlich Antigravity und Claude. Die [stabile Version 1.2](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) heißt noch Codex Restore und unterstützt Codex und MCPs.
 
 ## Funktionen
 

@@ -6,7 +6,7 @@ Agent Restore (formerly Codex Restore) backs up and restores AI tool settings an
 
 The bundle identifier (`io.github.schrotty74.codexrestore`) stays the same so existing preferences and backup folders carry over.
 
-[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.5) adds Antigravity and Claude support. The [stable 1.2 release](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) is still called Codex Restore and supports Codex and MCPs.
+[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.7) adds Antigravity and Claude support. The [stable 1.2 release](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) is still called Codex Restore and supports Codex and MCPs.
 
 ## Features
 
