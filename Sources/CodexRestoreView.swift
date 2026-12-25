@@ -140,6 +140,7 @@ struct CodexRestoreView: View {
                 .pickerStyle(.segmented)
                 .tint(palette?.tint ?? Color(nsColor: .controlAccentColor))
                 .labelsHidden()
+                .disabled(busy)
                 .onChange(of: category) { _, _ in selected = nil }
 
                 if showingMonitor {
@@ -155,6 +156,7 @@ struct CodexRestoreView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     restoreItemList
+                        .disabled(busy)
                 }
             }
             .padding(.horizontal, 20)
@@ -381,7 +383,7 @@ struct CodexRestoreView: View {
             let process = Process()
             let pipe = Pipe()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["python3", script.path] + arguments
+            process.arguments = ["python3", "-B", script.path] + arguments
             var env = ProcessInfo.processInfo.environment
             env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
             process.environment = env

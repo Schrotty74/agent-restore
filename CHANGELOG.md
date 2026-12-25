@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3-beta.7
+
+- Prevent bundled Python scripts from writing `__pycache__` files inside the signed app bundle (`python3 -B` in the app and launcher, `sys.dont_write_bytecode = True` in bundled scripts, and clearing `Scripts/__pycache__` before signing in `build-release.sh`).
+- Lock the category picker and item list in the restore window while a preview or restore action is running so the selection cannot change before the confirmation alert appears.
+
 ## 1.3-beta.6
 
 - **Sicherung prüfen** restores the newest AI setup backups into a temporary folder and reports whether they are complete.

@@ -85,7 +85,7 @@ fi
 
 CODEX_RESTORE_LOCAL="${local_folder%/MCP-Wiederherstellung}" \
 CODEX_RESTORE_CLOUD="${second_folder%/MCP-Wiederherstellung}" \
-python3 -u "$backup_script" "$@"
+python3 -B -u "$backup_script" "$@"
 status=$?
 if [ "$status" -ne 0 ]; then
     if [ -t 0 ]; then read -r -p 'Enter zum Beenden.' _; fi

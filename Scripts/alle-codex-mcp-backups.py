@@ -16,6 +16,8 @@ import zipfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+sys.dont_write_bytecode = True
+
 from backup_spec import (
     ALL_PROVIDERS,
     CLAUDE_MCP_BACKUP,

@@ -11,6 +11,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
 from backup_spec import ALL_PROVIDERS, CLAUDE_MCP_BACKUP, PONYTAIL_CONFIG, XCODE_LINKS_FILE, ponytail_installed
 
 RESTORE = Path(__file__).resolve().parent / 'codex-einzeln-wiederherstellen.py'

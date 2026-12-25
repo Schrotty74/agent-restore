@@ -81,7 +81,7 @@ enum AIChatStore {
     private static func runHelper(_ arguments: [String]) throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["python3", helperScript.path] + arguments
+        process.arguments = ["python3", "-B", helperScript.path] + arguments
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         process.environment = env

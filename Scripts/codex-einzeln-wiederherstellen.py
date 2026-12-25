@@ -13,6 +13,8 @@ import time
 import zipfile
 from pathlib import Path, PurePosixPath
 
+sys.dont_write_bytecode = True
+
 from backup_spec import (
     ANTIGRAVITY_FILES,
     CLAUDE_DESKTOP_SKILLS_PLUGIN,

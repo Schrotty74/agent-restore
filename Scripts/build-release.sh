@@ -30,6 +30,7 @@ decoder="$zstd/build/single_file_libs"
 xcrun clang -target arm64-apple-macosx14.0 -O2 -c "$decoder/zstddeclib.c" -o "$stage/zstddeclib.o"
 
 mkdir -p "$app/Contents/MacOS" "$resources/Scripts"
+rm -rf "$resources/Scripts/__pycache__"
 xcrun swiftc -parse-as-library -O -target arm64-apple-macosx14.0 \
     -I "$zstd/lib" -Xlinker "$stage/zstddeclib.o" \
     -o "$app/Contents/MacOS/CodexRestore" "$project"/Sources/*.swift
