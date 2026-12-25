@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Sicherung prüfen** restores the newest AI setup backups into a temporary folder and reports whether they are complete.
 - Before restoring, the confirmation shows how many files are new, changed, unchanged, newer on the Mac or only on the Mac.
 - **Aufräumen …** in the restore window moves old safety copies from earlier restores to the Trash after asking.
 - The app posts a notification when a backup finishes or stops.

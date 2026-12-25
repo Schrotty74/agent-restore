@@ -197,7 +197,7 @@ struct ContentView: View {
                     .toggleStyle(.checkbox)
                     .font(.callout)
                     LabeledContent("Sicherung erstellen") {
-                        Button(model.running ? "Läuft …" : "Backup starten") {
+                        Button(model.running && model.state == "Sicherung läuft" ? "Läuft …" : "Backup starten") {
                             if let local = RestorePaths.backupFolder(localBackupFolder) {
                                 persistProviderPreferences()
                                 model.start(
@@ -210,6 +210,16 @@ struct ContentView: View {
                         }
                         .nativeRestoreGlass()
                         .disabled(localBackupFolder.isEmpty || (selectedProviders.isEmpty && !includeMCPs))
+                    }
+                    .labeledContentStyle(DashboardActionStyle())
+                    LabeledContent("Sicherung prüfen") {
+                        Button("Prüfen …") {
+                            if let local = RestorePaths.backupFolder(localBackupFolder) { model.check(folder: local) }
+                        }
+                        .nativeRestoreGlass()
+                        .help("Stellt die neuesten KI-Sicherungen probeweise in einen temporären Ordner wieder her")
+                        .disabled(localBackupFolder.isEmpty)
+                        .accessibilityLabel("Sicherung prüfen")
                     }
                     .labeledContentStyle(DashboardActionStyle())
                 }

@@ -559,6 +559,15 @@ class TestBackupAndRestoreScripts(unittest.TestCase):
         (self.home / '.claude/rules.vor-wiederherstellung-notes').write_text('mine')
         self.assertEqual(restore_mod.safety_copies(self.home), [str(copy)])
 
+    def test_simulation_skips_missing_providers_only_on_request(self):
+        simulate = load_module('simulate_restore', 'simulate-restore.py')
+        with mock.patch('builtins.print') as out:
+            self.assertEqual(simulate.main([str(self.backups), '--skip-missing']), 1)
+            self.assertIn('Keine KI-Sicherung', out.call_args.args[0])
+            out.reset_mock()
+            self.assertEqual(simulate.main([str(self.backups)]), 1)
+            self.assertEqual(out.call_count, 3)
+
     def test_restore_all_recreates_empty_folders(self):
         zip_path = self.backups / 'empty.zip'
         with zipfile.ZipFile(zip_path, 'w') as z:

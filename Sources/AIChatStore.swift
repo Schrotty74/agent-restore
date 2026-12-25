@@ -159,10 +159,14 @@ enum AIChatStore {
                 let mappedGroup: CodexChatBackup.Group = group == .archived ? .archived : .active
                 return try CodexChatBackup.saveBatch(codexChats, group: mappedGroup, to: destination, includeMarkdown: includeMarkdown)
             }
-            guard let first = codexChats.first else { throw StoreError.emptySelection }
-            var saved = try CodexChatBackup.save(first, to: destination, includeMarkdown: includeMarkdown)
-            for chat in codexChats.dropFirst() {
-                saved = try CodexChatBackup.save(chat, to: destination, includeMarkdown: includeMarkdown)
+            var saved = destination
+            for (index, chat) in codexChats.enumerated() {
+                do {
+                    saved = try CodexChatBackup.save(chat, to: destination, includeMarkdown: includeMarkdown)
+                } catch where codexChats.count > 1 {
+                    throw StoreError.helperFailed("„\(chat.title)“ konnte nicht gesichert werden, "
+                        + "\(index) von \(codexChats.count) Chats sind gesichert. \(error.localizedDescription)")
+                }
             }
             return codexChats.count > 1 ? destination : saved
         }

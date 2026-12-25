@@ -55,27 +55,51 @@ private final class BannerDelegate: NSObject, UNUserNotificationCenterDelegate, 
     var output = ""
     var success: Bool? = nil
 
+    private struct Job {
+        let script: String
+        var arguments: [String] = []
+        var environment: [String: String] = [:]
+        let preparing, done, doneDetail, failed: String
+    }
+
     func start(local: URL, second: URL?, providers: [AIProvider], includeMCPs: Bool) {
+        var environment = ["CODEX_RESTORE_LOCAL": local.path,
+                           "CODEX_RESTORE_PROVIDERS": providers.map(\.rawValue).joined(separator: ","),
+                           "CODEX_RESTORE_INCLUDE_MCPS": includeMCPs ? "1" : "0"]
+        environment["CODEX_RESTORE_CLOUD"] = second?.path
+        run(Job(script: "alle-codex-mcp-backups.py", environment: environment,
+                preparing: "Sicherung wird vorbereitet …", done: "Sicherung abgeschlossen",
+                doneDetail: second == nil ? "Die lokale Sicherung wurde geprüft." : "Die Sicherungen wurden an beiden Orten geprüft.",
+                failed: "Sicherung angehalten"), state: "Sicherung läuft")
+    }
+
+    // Restores the newest ZIPs into a temporary folder; real files stay untouched.
+    func check(folder: URL) {
+        run(Job(script: "simulate-restore.py", arguments: [folder.path, "--skip-missing"],
+                preparing: "Die neuesten Sicherungen werden probeweise wiederhergestellt …",
+                done: "Sicherung ist in Ordnung",
+                doneDetail: "Die Probe-Wiederherstellung war erfolgreich. Deine Dateien wurden nicht verändert.",
+                failed: "Prüfung fehlgeschlagen"), state: "Prüfung läuft")
+    }
+
+    private func run(_ job: Job, state runningState: String) {
         guard !running else { return }
         running = true
-        state = "Sicherung läuft"
-        detail = "Sicherung wird vorbereitet …"
+        state = runningState
+        detail = job.preparing
         output = ""
         success = nil
         UNUserNotificationCenter.current().delegate = BannerDelegate.shared
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-        let script = RestorePaths.bundledScript("alle-codex-mcp-backups.py")
-        let providerList = providers.map(\.rawValue).joined(separator: ",")
+        let script = RestorePaths.bundledScript(job.script)
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["python3", "-u", script.path]
+            process.arguments = ["python3", "-B", "-u", script.path] + job.arguments
             var env = ProcessInfo.processInfo.environment
             env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-            env["CODEX_RESTORE_LOCAL"] = local.path
-            env["CODEX_RESTORE_CLOUD"] = second?.path
-            env["CODEX_RESTORE_PROVIDERS"] = providerList
-            env["CODEX_RESTORE_INCLUDE_MCPS"] = includeMCPs ? "1" : "0"
+            env.merge(job.environment) { _, new in new }
+            if job.environment["CODEX_RESTORE_CLOUD"] == nil { env["CODEX_RESTORE_CLOUD"] = nil }
             process.environment = env
             process.currentDirectoryURL = script.deletingLastPathComponent()
             let pipe = Pipe()
@@ -104,12 +128,8 @@ private final class BannerDelegate: NSObject, UNUserNotificationCenterDelegate, 
                     self.output += trailingOutput
                     self.running = false
                     self.success = ok
-                    self.state = ok ? "Sicherung abgeschlossen" : "Sicherung angehalten"
-                    if ok {
-                        self.detail = second == nil ? "Die lokale Sicherung wurde geprüft." : "Die Sicherungen wurden an beiden Orten geprüft."
-                    } else {
-                        self.detail = "Bitte prüfe die Meldung unten."
-                    }
+                    self.state = ok ? job.done : job.failed
+                    self.detail = ok ? job.doneDetail : "Bitte prüfe die Meldung unten."
                     self.notify()
                 }
             } catch {
@@ -117,7 +137,7 @@ private final class BannerDelegate: NSObject, UNUserNotificationCenterDelegate, 
                     self.running = false
                     self.success = false
                     self.state = "Start nicht möglich"
-                    self.detail = "Das Sicherungsskript konnte nicht gestartet werden."
+                    self.detail = "Das Skript konnte nicht gestartet werden."
                     self.output = error.localizedDescription
                     self.notify()
                 }

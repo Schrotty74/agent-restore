@@ -59,20 +59,27 @@ def check(backup, provider, work):
 
 
 def main(argv):
-    if len(argv) != 1 or not Path(argv[0]).is_dir():
-        sys.exit('Aufruf: simulate-restore.py <Sicherungsordner>')
-    failed = False
+    # The app's button checks what is there; the release check requires every provider.
+    skip_missing = argv[1:] == ['--skip-missing']
+    if len(argv) != 1 + skip_missing or not Path(argv[0]).is_dir():
+        sys.exit('Aufruf: simulate-restore.py <Sicherungsordner> [--skip-missing]')
+    failed = checked = False
     with tempfile.TemporaryDirectory(prefix='restore-sim-') as tmp:
         for provider in ALL_PROVIDERS:
             backups = sorted(Path(argv[0]).glob(f'{provider} sicherung *.zip'))
+            if skip_missing and not backups:
+                continue
+            checked = True
             try:
                 error = check(backups[-1], provider, Path(tmp).resolve()) if backups else 'keine Sicherung gefunden'
             except (OSError, zipfile.BadZipFile) as exc:
                 error = str(exc)
             failed = failed or bool(error)
             name = backups[-1].name if backups else provider
-            print(f'❌ {name}: {error}' if error else f'✅ {name}')
-    return 1 if failed else 0
+            print(f'❌ {name}: {error}' if error else f'✅ {name}', flush=True)
+    if not checked:
+        print('Keine KI-Sicherung im Ordner gefunden.')
+    return 1 if failed or not checked else 0
 
 
 if __name__ == '__main__':

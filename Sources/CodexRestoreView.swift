@@ -32,10 +32,14 @@ private struct RestorePreview: Decodable {
     let same: Int
 
     var text: String {
-        var lines = ["Neu: \(new)", "Geändert: \(changed)", "Unverändert: \(same)"]
+        var lines: [String] = []
+        if new > 0 { lines.append("Neu: \(new)") }
+        if changed > 0 { lines.append("Geändert: \(changed)") }
         if newer > 0 { lines.append("Bei dir neuer, wird trotzdem ersetzt: \(newer)") }
         if kept > 0 { lines.append("Bei dir neuer, bleibt erhalten: \(kept)") }
         if localOnly > 0 { lines.append("Nur bei dir vorhanden: \(localOnly) (danach nur noch in der Sicherheitskopie)") }
+        if lines.isEmpty { return "Alle verglichenen Dateien sind identisch (\(same))." }
+        lines.append("Unverändert: \(same)")
         return "Dateien im Vergleich:\n" + lines.joined(separator: "\n")
     }
 }
@@ -66,7 +70,11 @@ struct CodexRestoreView: View {
     @State private var previewText = ""
     @State private var safetyCopies: [String] = []
     @State private var confirmCleanup = false
+    @State private var messageTitle = "Wiederherstellung"
 
+    private var safetyCopyCount: String {
+        safetyCopies.count == 1 ? "1 Sicherheitskopie" : "\(safetyCopies.count) Sicherheitskopien"
+    }
     private var detectedProvider: AIProvider? {
         guard let raw = items.first?.provider else { return nil }
         return AIProvider(rawValue: raw)
@@ -190,13 +198,13 @@ struct CodexRestoreView: View {
                  + (archiveHasMonitor && includeMonitor ? " Codex Monitor wird ebenfalls installiert und angemeldet." : "")
                  + "\n\n" + previewText)
         }
-        .alert("\(safetyCopies.count) Sicherheitskopien in den Papierkorb legen?", isPresented: $confirmCleanup) {
+        .alert("\(safetyCopyCount) in den Papierkorb legen?", isPresented: $confirmCleanup) {
             Button("Abbrechen", role: .cancel) {}
             Button("In den Papierkorb", role: .destructive) { trashSafetyCopies() }
         } message: {
-            Text("Das sind die Stände von vor früheren Wiederherstellungen. Sie bleiben im Papierkorb, bis du ihn leerst.")
+            Text("Gesichert vor früheren Wiederherstellungen. Im Papierkorb bleibt alles, bis du ihn leerst.")
         }
-        .alert("Wiederherstellung", isPresented: $showMessage) {
+        .alert(messageTitle, isPresented: $showMessage) {
             Button("OK", role: .cancel) {}
         } message: { Text(message) }
     }
@@ -305,8 +313,9 @@ struct CodexRestoreView: View {
             do { try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil) }
             catch { failed += 1 }
         }
-        message = "\(safetyCopies.count - failed) Sicherheitskopien liegen im Papierkorb."
-        if failed > 0 { message += "\n\(failed) konnten nicht verschoben werden." }
+        let moved = safetyCopies.count - failed
+        message = moved == 1 ? "1 Sicherheitskopie liegt im Papierkorb." : "\(moved) Sicherheitskopien liegen im Papierkorb."
+        if failed > 0 { message += "\nNicht verschoben: \(failed)" }
         showMessage = true
     }
 
@@ -356,6 +365,7 @@ struct CodexRestoreView: View {
 
     private func runHelper(_ arguments: [String], success: @escaping (Data) -> Void) {
         model.restoring = true
+        messageTitle = arguments == ["copies"] ? "Aufräumen" : "Wiederherstellung"
         let script = RestorePaths.bundledScript("codex-einzeln-wiederherstellen.py")
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()

@@ -39,7 +39,7 @@ xcrun actool --compile "$resources" --app-icon CodexBackup --platform macosx \
     "$project/Sources/CodexBackup.icon"
 install -m 644 "$project/Scripts/backup_spec.py" "$resources/Scripts/backup_spec.py"
 install -m 644 "$project/Scripts/restore_preview.py" "$resources/Scripts/restore_preview.py"
-for script in alle-codex-mcp-backups.py codex-einzeln-wiederherstellen.py ai-chat-helper.py; do
+for script in alle-codex-mcp-backups.py codex-einzeln-wiederherstellen.py ai-chat-helper.py simulate-restore.py; do
     install -m 755 "$project/Scripts/$script" "$resources/Scripts/$script"
 done
 install -m 755 "$project/MCP-Wiederherstellung/MCP-Server-Ort ändern.command" "$resources/Scripts/MCP-Server-Ort ändern.command"
