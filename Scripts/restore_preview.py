@@ -29,12 +29,15 @@ def preview(archive, root, selections, home):
             name = info.filename
             if name != archive_root and not name.startswith(archive_root + '/'):
                 continue
+            path = PurePosixPath(name)
+            if path.is_absolute() or '..' in path.parts:
+                raise ValueError('Unsicherer Archivinhalt; Vorschau abgebrochen.')
             relative = name[len(archive_root):].strip('/')
             in_backup.add(relative)
             if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16):
                 continue
             target = dest.joinpath(*PurePosixPath(relative).parts) if relative else dest
-            if not target.is_file():
+            if target.is_symlink() or not target.is_file():
                 counts['new'] += 1
             elif target.stat().st_size == info.file_size and target.read_bytes() == archive.read(info):
                 counts['same'] += 1

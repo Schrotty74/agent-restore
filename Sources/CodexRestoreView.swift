@@ -308,15 +308,25 @@ struct CodexRestoreView: View {
     }
 
     private func trashSafetyCopies() {
-        var failed = 0
-        for path in safetyCopies {
-            do { try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil) }
-            catch { failed += 1 }
+        let paths = safetyCopies
+        safetyCopies = []
+        busy = true
+        Task {
+            let failed = await Task.detached(priority: .userInitiated) {
+                var errors = 0
+                for path in paths {
+                    do { try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil) }
+                    catch { errors += 1 }
+                }
+                return errors
+            }.value
+            busy = false
+            let moved = paths.count - failed
+            messageTitle = "Aufräumen"
+            message = moved == 1 ? "1 Sicherheitskopie liegt im Papierkorb." : "\(moved) Sicherheitskopien liegen im Papierkorb."
+            if failed > 0 { message += "\nNicht verschoben: \(failed)" }
+            showMessage = true
         }
-        let moved = safetyCopies.count - failed
-        message = moved == 1 ? "1 Sicherheitskopie liegt im Papierkorb." : "\(moved) Sicherheitskopien liegen im Papierkorb."
-        if failed > 0 { message += "\nNicht verschoben: \(failed)" }
-        showMessage = true
     }
 
     private func restore() {

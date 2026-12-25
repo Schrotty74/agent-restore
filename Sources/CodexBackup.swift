@@ -213,7 +213,7 @@ struct ContentView: View {
                     }
                     .labeledContentStyle(DashboardActionStyle())
                     LabeledContent("Sicherung prüfen") {
-                        Button("Prüfen …") {
+                        Button("Prüfen") {
                             if let local = RestorePaths.backupFolder(localBackupFolder) { model.check(folder: local) }
                         }
                         .nativeRestoreGlass()

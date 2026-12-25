@@ -742,5 +742,14 @@ class TestBackupAndRestoreScripts(unittest.TestCase):
         self.assertTrue((new_home / '.agents/skills/shared-skill/SKILL.md').is_file())
 
 
+    def test_preview_rejects_path_traversal(self):
+        zip_path = self.backups / 'preview-traversal.zip'
+        with zipfile.ZipFile(zip_path, 'w') as z:
+            z.writestr('codex sicherung/.codex/skills/../../outside.txt', 'bad')
+        with zipfile.ZipFile(zip_path) as z:
+            with self.assertRaises(ValueError):
+                restore_mod.preview(z, 'codex sicherung/', ['.codex/skills'], self.home)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,13 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.3-beta.6
 
 - **Sicherung prüfen** restores the newest AI setup backups into a temporary folder and reports whether they are complete.
-- Before restoring, the confirmation shows how many files are new, changed, unchanged, newer on the Mac or only on the Mac.
-- **Aufräumen …** in the restore window moves old safety copies from earlier restores to the Trash after asking.
-- The app posts a notification when a backup finishes or stops.
+- Before restoring, the confirmation shows how many files are new, changed, unchanged, newer on the Mac, or only on the Mac, and rejects unsafe archive paths and symlinks during preview.
+- **Aufräumen …** in the restore window moves old safety copies from earlier restores to the Trash in the background after asking.
+- The app posts a notification when a backup or check finishes or stops.
 - Several chats can be selected and backed up at once.
-- New users start with Codex, Antigravity, Claude and MCPs all unchecked for backup.
+- New users start with Codex, Antigravity, Claude, and MCPs all unchecked for backup.
 
 ## 1.3-beta.5
 
