@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UserNotifications
 
 enum RestorePaths {
     static func folder(_ path: String) -> URL? {
@@ -35,6 +36,16 @@ enum RestoreTarget: String, CaseIterable, Identifiable {
     var script: String { self == .mail ? "MCP Wiederherstellen.command" : "Wiederherstellen.command" }
 }
 
+// Without this macOS shows no banner while the app itself is in front.
+private final class BannerDelegate: NSObject, UNUserNotificationCenterDelegate, Sendable {
+    static let shared = BannerDelegate()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+}
+
 @Observable final class BackupModel {
     var running = false
     var restoreWindowOpen = false
@@ -51,6 +62,8 @@ enum RestoreTarget: String, CaseIterable, Identifiable {
         detail = "Sicherung wird vorbereitet …"
         output = ""
         success = nil
+        UNUserNotificationCenter.current().delegate = BannerDelegate.shared
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         let script = RestorePaths.bundledScript("alle-codex-mcp-backups.py")
         let providerList = providers.map(\.rawValue).joined(separator: ",")
         DispatchQueue.global(qos: .userInitiated).async {
@@ -97,6 +110,7 @@ enum RestoreTarget: String, CaseIterable, Identifiable {
                     } else {
                         self.detail = "Bitte prüfe die Meldung unten."
                     }
+                    self.notify()
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -105,8 +119,18 @@ enum RestoreTarget: String, CaseIterable, Identifiable {
                     self.state = "Start nicht möglich"
                     self.detail = "Das Sicherungsskript konnte nicht gestartet werden."
                     self.output = error.localizedDescription
+                    self.notify()
                 }
             }
         }
+    }
+
+    private func notify() {
+        let content = UNMutableNotificationContent()
+        content.title = state
+        content.body = detail
+        content.sound = .default
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 }

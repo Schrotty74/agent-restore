@@ -32,6 +32,7 @@ from backup_spec import (
     installed_plugins,
     ponytail_installed,
 )
+from restore_preview import preview, safety_copies
 
 SECRET_KEY_RE = re.compile(
     r'(token|secret|api[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth|cookie|credential|bearer)',
@@ -574,9 +575,8 @@ def restore(z, selection, provider='codex', root='codex sicherung/', allow_group
         return result
 
 
-def restore_all(z, provider='codex', root='codex sicherung/', include_monitor=True):
+def _all_selections(z, provider, root, include_monitor):
     names = z.namelist()
-    links = read_xcode_links(z, provider=provider, root=root)
     if provider == 'codex':
         selections = ['.codex/skills', '.codex/plugins'] + list(CODEX_FILES)
         for selection in selections:
@@ -606,6 +606,12 @@ def restore_all(z, provider='codex', root='codex sicherung/', include_monitor=Tr
             raise ValueError('Das Claude-Backup enthält keine wiederherstellbaren Bestandteile.')
     else:
         raise ValueError('Unbekannter Sicherungstyp.')
+    return selections
+
+
+def restore_all(z, provider='codex', root='codex sicherung/', include_monitor=True):
+    links = read_xcode_links(z, provider=provider, root=root)
+    selections = _all_selections(z, provider, root, include_monitor)
     completed = []
     try:
         for selection in selections:
@@ -644,6 +650,9 @@ def main():
         result['monitorMessage'] = register_monitor(result['destination'])
         print(json.dumps(result, ensure_ascii=False))
         return
+    if sys.argv[1:] == ['copies']:
+        print(json.dumps(safety_copies(Path.home()), ensure_ascii=False))
+        return
     if len(sys.argv) < 3:
         raise ValueError('Aufruf unvollständig.')
     with zipfile.ZipFile(sys.argv[2]) as z:
@@ -659,6 +668,14 @@ def main():
                 result['monitorMessage'] = register_monitor(result['destination'])
         elif sys.argv[1] == 'restore-all' and sys.argv[3:] in ([], ['--without-monitor']):
             result = restore_all(z, provider=provider, root=root, include_monitor=len(sys.argv) == 3)
+        elif sys.argv[1] == 'preview' and len(sys.argv) == 4:
+            if sys.argv[3] == '--all':
+                selections = _all_selections(z, provider, root, include_monitor=False)
+            elif sys.argv[3] in {i['id'] for i in available(z, provider=provider, root=root)}:
+                selections = [sys.argv[3]]
+            else:
+                raise ValueError('Dieser Bestandteil ist im Backup nicht verfügbar.')
+            result = preview(z, root, selections, Path.home().resolve())
         else:
             raise ValueError('Unbekannte Aktion.')
     print(json.dumps(result, ensure_ascii=False))

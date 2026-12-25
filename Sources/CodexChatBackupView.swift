@@ -16,7 +16,7 @@ struct CodexChatBackupView: View {
     @State private var chatList = ChatList.loading
     @State private var refreshID = 0
     @State private var search = ""
-    @State private var selection: AIChat.ID?
+    @State private var selection = Set<AIChat.ID>()
     @State private var includeMarkdown = false
     @State private var saving = false
     @State private var saveError: String?
@@ -41,7 +41,7 @@ struct CodexChatBackupView: View {
 
     var body: some View {
         let chats = filteredChats
-        let selectedChat = chats.first { $0.id == selection }
+        let selectedChats = chats.filter { selection.contains($0.id) }
         let active = allChats.filter { !$0.isArchived }
         let archived = allChats.filter(\.isArchived)
         VStack(spacing: 0) {
@@ -55,7 +55,7 @@ struct CodexChatBackupView: View {
                 .tint(palette?.tint ?? Color(nsColor: .controlAccentColor))
                 .labelsHidden()
                 .onChange(of: provider) {
-                    selection = nil
+                    selection = []
                     savedFolder = nil
                     saveError = nil
                     refreshID += 1
@@ -65,7 +65,7 @@ struct CodexChatBackupView: View {
                     TextField("Titel oder Projekt suchen", text: $search)
                         .textFieldStyle(.roundedBorder)
                     Button {
-                        selection = nil
+                        selection = []
                         savedFolder = nil
                         saveError = nil
                         refreshID += 1
@@ -104,11 +104,12 @@ struct CodexChatBackupView: View {
                         .nativeRestoreGlass()
                         .keyboardShortcut(.cancelAction)
                         .disabled(saving)
-                    Button("Sichern …") {
-                        if let selectedChat { chooseDestination(for: [selectedChat]) }
+                    Button(selectedChats.count > 1 ? "\(selectedChats.count) Chats sichern …" : "Sichern …") {
+                        chooseDestination(for: selectedChats)
                     }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(selectedChat == nil || saving)
+                    .help("Mehrere Chats mit ⌘-Klick oder ⇧-Klick auswählen")
+                    .disabled(selectedChats.isEmpty || saving)
                 }
                 Menu("Sammelsicherung") {
                     if provider.supportsArchivedChats {

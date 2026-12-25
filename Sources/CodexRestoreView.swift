@@ -23,6 +23,23 @@ private struct RestoreAllResult: Decodable {
     let hint: String?
 }
 
+private struct RestorePreview: Decodable {
+    let new: Int
+    let changed: Int
+    let newer: Int
+    let kept: Int
+    let localOnly: Int
+    let same: Int
+
+    var text: String {
+        var lines = ["Neu: \(new)", "Geändert: \(changed)", "Unverändert: \(same)"]
+        if newer > 0 { lines.append("Bei dir neuer, wird trotzdem ersetzt: \(newer)") }
+        if kept > 0 { lines.append("Bei dir neuer, bleibt erhalten: \(kept)") }
+        if localOnly > 0 { lines.append("Nur bei dir vorhanden: \(localOnly) (danach nur noch in der Sicherheitskopie)") }
+        return "Dateien im Vergleich:\n" + lines.joined(separator: "\n")
+    }
+}
+
 private enum RestoreScope: CaseIterable, Identifiable {
     case openArchive, selection, archive
     var id: Self { self }
@@ -46,6 +63,9 @@ struct CodexRestoreView: View {
     @State private var confirmAll = false
     @State private var showMessage = false
     @State private var message = ""
+    @State private var previewText = ""
+    @State private var safetyCopies: [String] = []
+    @State private var confirmCleanup = false
 
     private var detectedProvider: AIProvider? {
         guard let raw = items.first?.provider else { return nil }
@@ -137,6 +157,10 @@ struct CodexRestoreView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
+                Button("Aufräumen …") { findSafetyCopies() }
+                    .nativeRestoreGlass()
+                    .help("Alte Sicherheitskopien früherer Wiederherstellungen in den Papierkorb legen")
+                    .disabled(busy)
                 Button("Schließen") { dismiss() }
                     .nativeRestoreGlass()
                     .disabled(busy)
@@ -155,7 +179,7 @@ struct CodexRestoreView: View {
             if showingMonitor {
                 Text("Codex Monitor wird installiert und bei macOS als Hintergrunddienst angemeldet. Eine vorhandene Monitor-App wird vorher gesichert.")
             } else {
-                Text("\(itemName) wird aus dem ausgewählten Backup wiederhergestellt. Ein vorhandenes Ziel wird vorher gesichert. \(archiveProviderName) danach bei Bedarf neu starten.")
+                Text("\(itemName) wird aus dem ausgewählten Backup wiederhergestellt. Ein vorhandenes Ziel wird vorher gesichert. \(archiveProviderName) danach bei Bedarf neu starten.\n\n\(previewText)")
             }
         }
         .alert("Gesamte \(archiveProviderName)-Sicherung wiederherstellen?", isPresented: $confirmAll) {
@@ -163,7 +187,14 @@ struct CodexRestoreView: View {
             Button("Alles wiederherstellen") { restoreAll() }
         } message: {
             Text("Skills, Plugins, Einstellungen und die übrigen enthaltenen \(archiveProviderName)-Dateien werden ersetzt. Vorhandene Stände werden vorher gesichert. Starte \(archiveProviderName) danach neu."
-                 + (archiveHasMonitor && includeMonitor ? " Codex Monitor wird ebenfalls installiert und angemeldet." : ""))
+                 + (archiveHasMonitor && includeMonitor ? " Codex Monitor wird ebenfalls installiert und angemeldet." : "")
+                 + "\n\n" + previewText)
+        }
+        .alert("\(safetyCopies.count) Sicherheitskopien in den Papierkorb legen?", isPresented: $confirmCleanup) {
+            Button("Abbrechen", role: .cancel) {}
+            Button("In den Papierkorb", role: .destructive) { trashSafetyCopies() }
+        } message: {
+            Text("Das sind die Stände von vor früheren Wiederherstellungen. Sie bleiben im Papierkorb, bis du ihn leerst.")
         }
         .alert("Wiederherstellung", isPresented: $showMessage) {
             Button("OK", role: .cancel) {}
@@ -205,9 +236,11 @@ struct CodexRestoreView: View {
         return Button(label) {
             switch scope {
             case .openArchive: chooseArchive()
-            case .selection: confirm = true
+            case .selection:
+                if isMonitor { confirm = true }
+                else if let selected { loadPreview(selected) { confirm = true } }
             case .archive:
-                if items.isEmpty { chooseArchive() } else { confirmAll = true }
+                if items.isEmpty { chooseArchive() } else { loadPreview("--all") { confirmAll = true } }
             }
         }
         .nativeRestoreGlass()
@@ -236,6 +269,45 @@ struct CodexRestoreView: View {
                 showMessage = true
             }
         }
+    }
+
+    private func loadPreview(_ selection: String, then ask: @escaping () -> Void) {
+        guard let archive else { return }
+        busy = true
+        runHelper(["preview", archive.path, selection]) { data in
+            if selection == ".claude/mcp-servers-backup.json" || selection == ".claude.json" {
+                previewText = "Die MCP-Einträge werden in ~/.claude.json eingefügt. Deine anderen Server bleiben, "
+                    + "gleichnamige werden durch die aus der Sicherung ersetzt."
+            } else {
+                previewText = (try? JSONDecoder().decode(RestorePreview.self, from: data))?.text
+                    ?? "Die Vorschau konnte nicht gelesen werden."
+            }
+            ask()
+        }
+    }
+
+    private func findSafetyCopies() {
+        busy = true
+        runHelper(["copies"]) { data in
+            safetyCopies = (try? JSONDecoder().decode([String].self, from: data)) ?? []
+            if safetyCopies.isEmpty {
+                message = "Keine alten Sicherheitskopien gefunden."
+                showMessage = true
+            } else {
+                confirmCleanup = true
+            }
+        }
+    }
+
+    private func trashSafetyCopies() {
+        var failed = 0
+        for path in safetyCopies {
+            do { try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil) }
+            catch { failed += 1 }
+        }
+        message = "\(safetyCopies.count - failed) Sicherheitskopien liegen im Papierkorb."
+        if failed > 0 { message += "\n\(failed) konnten nicht verschoben werden." }
+        showMessage = true
     }
 
     private func restore() {

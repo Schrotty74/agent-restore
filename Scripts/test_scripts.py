@@ -539,6 +539,26 @@ class TestBackupAndRestoreScripts(unittest.TestCase):
             restore_mod.restore(z, '.claude/plugins', provider='claude', root='claude sicherung/')
         self.assertEqual((self.home / '.claude/plugins/cache/ponytail/x').read_text(), 'x')
 
+    def test_preview_counts_without_writing_and_finds_safety_copies(self):
+        zip_path = self.backups / 'preview.zip'
+        with zipfile.ZipFile(zip_path, 'w') as z:
+            for rel, text in {'new': 'n', 'same': 's', 'changed': 'backup', 'newer': 'backup'}.items():
+                z.writestr(zipfile.ZipInfo('claude sicherung/.claude/rules/' + rel, (2020, 1, 1, 0, 0, 0)), text)
+        rules = self.home / '.claude/rules'
+        rules.mkdir(parents=True)
+        for rel, text in {'same': 's', 'changed': 'local', 'newer': 'local', 'only': 'o'}.items():
+            (rules / rel).write_text(text)
+        os.utime(rules / 'changed', (0, 0))
+        with zipfile.ZipFile(zip_path) as z:
+            counts = restore_mod.preview(z, 'claude sicherung/', ['.claude/rules'], self.home)
+        self.assertEqual(counts, {'new': 1, 'changed': 1, 'newer': 1, 'kept': 0, 'localOnly': 1, 'same': 1})
+        self.assertFalse((rules / 'new').exists())
+
+        copy = self.home / '.claude/.rules.vor-wiederherstellung-2026-12-25-101010-000001'
+        copy.mkdir()
+        (self.home / '.claude/rules.vor-wiederherstellung-notes').write_text('mine')
+        self.assertEqual(restore_mod.safety_copies(self.home), [str(copy)])
+
     def test_restore_all_recreates_empty_folders(self):
         zip_path = self.backups / 'empty.zip'
         with zipfile.ZipFile(zip_path, 'w') as z:

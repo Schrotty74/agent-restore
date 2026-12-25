@@ -160,7 +160,11 @@ enum AIChatStore {
                 return try CodexChatBackup.saveBatch(codexChats, group: mappedGroup, to: destination, includeMarkdown: includeMarkdown)
             }
             guard let first = codexChats.first else { throw StoreError.emptySelection }
-            return try CodexChatBackup.save(first, to: destination, includeMarkdown: includeMarkdown)
+            var saved = try CodexChatBackup.save(first, to: destination, includeMarkdown: includeMarkdown)
+            for chat in codexChats.dropFirst() {
+                saved = try CodexChatBackup.save(chat, to: destination, includeMarkdown: includeMarkdown)
+            }
+            return codexChats.count > 1 ? destination : saved
         }
 
         let targetRoot: URL
