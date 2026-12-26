@@ -14,3 +14,8 @@ __pycache__/
 *.pem
 *.p12
 *.p8
+
+# Internal project notes stay private
+/AGENTS.md
+/PROJECT_CONTEXT.md
+/NEXT_STEPS.md
