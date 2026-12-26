@@ -10,12 +10,13 @@ The bundle identifier (`io.github.schrotty74.codexrestore`) stays the same so ex
 
 ## Features
 
-- **Setup backups:** Save settings, skills, plugins and local MCP configurations for Codex, Google Antigravity, and Claude Desktop and Claude Code. Each provider gets its own ZIP.
-- **Selective restore:** Open a backup and let Agent Restore identify the provider. Restore a file, skill, plugin or the entire setup. The app saves existing files before replacing them.
-- **Local chat backups:** Back up one chat or a batch from Codex, Google Antigravity or Claude Code. Codex and Antigravity show active and archived chats separately. You can include a readable Markdown copy.
+- **Setup backups:** Save settings, skills, plugins, and local MCP configurations for Codex, Google Antigravity, and Claude Desktop and Claude Code. Each provider gets its own ZIP.
+- **Selective restore with preview:** Open a backup and let Agent Restore identify the provider. Restore a file, skill, plugin, or the entire setup. Before replacing anything, a file-level preview shows new, changed, unchanged, locally newer, and local-only files while checking archive paths and symlinks. Existing files are saved first, and **Aufräumen …** moves old safety copies to the Trash in the background.
+- **Backup verification & notifications:** **Sicherung prüfen** restores the newest AI setup backups into a temporary folder to verify completeness, and macOS notifications report when a backup or check finishes or stops.
+- **Local chat backups:** Back up a single chat, a multi-selected set, or a batch from Codex, Google Antigravity, or Claude Code. All three providers separate active and archived chats, and you can include a readable Markdown copy.
 - **Single-chat restore:** Restore a local chat without overwriting an existing chat with the same ID. Claude.ai cloud chats are not included.
 - **Backup destinations:** Pick a local folder and, optionally, a second destination. New copies are compared by SHA-256 before older backups are rotated.
-- **MCP recovery:** Back up or run the recovery tools for Apple Mail, PhotoCraft, WordCraft and Pixelmator Pro using an existing MCP backup setup.
+- **MCP recovery & Codex Monitor:** Back up or launch the recovery tools for Apple Mail, PhotoCraft, WordCraft, and Pixelmator Pro using an existing MCP setup, and install the bundled **Codex Monitor** helper from its own tab.
 
 ## Install
 
@@ -47,20 +48,22 @@ For Antigravity and Claude backups without MCPs, an empty backup folder works ri
 
 ## Restore
 
-- **KI-Wiederherstellung** opens a ZIP from Codex, Google Antigravity, or Claude. The app detects the provider automatically. Restore a single file, skill, or plugin, or restore all included items. For Antigravity backups, skills bundled inside plugins (such as `Migrated Codex Settings`, `Firebase`, or `Google Calendar`) appear individually under **Skills**. Existing files and folders are saved before replacement.
+- **KI-Wiederherstellung** opens a ZIP from Codex, Google Antigravity, or Claude. The app detects the provider automatically. Restore a single file, skill, or plugin, or restore all included items. Before replacing anything, the confirmation lists how many files are new, changed, unchanged, newer on the Mac, or only on the Mac, and rejects unsafe paths and symlinks. For Antigravity backups, skills bundled inside plugins (such as `Migrated Codex Settings`, `Firebase`, or `Google Calendar`) appear individually under **Skills**. Existing files and folders are saved before replacement, and **Aufräumen …** moves earlier safety copies to the Trash in the background.
+- **Sicherung prüfen** tests the newest AI setup ZIPs by restoring them into an isolated temporary folder and reporting whether all required files are intact.
 - Codex, Antigravity and Claude backups record existing Xcode links to the English and German Humanizer skills. **Alles wiederherstellen** recreates those links when the corresponding skills are restored.
 - **MCP-Wiederherstellung** opens the chosen restore launcher in Terminal, looking in the first selected backup folder and then the second. Keep each launcher beside its archive and helper files. Consult the [MCP recovery guides](MCP-Wiederherstellung/MCP-Server-Ort.md) for requirements such as Node.js, Xcode Command Line Tools, Mail sign-in, and macOS permissions.
 - **MCP-Server-Ort ändern …** opens the installed helper to select a different shared server folder. Restart the AI apps afterward.
+- **Codex Monitor** can be installed directly from its own tab and is included in Codex backups when present in your user Applications folder.
 
 On a new Mac, transfer your backup folders separately and select their new locations in the app. You can open an existing ZIP without setting backup destinations. The release contains only the app and its scripts; archives, credentials, and local settings stay with you.
 
 ## Back up and restore local chats
 
-On the **Chats** tab, click **Chats sichern …**, pick **Codex**, **Antigravity**, or **Claude**, and back up one chat or use **Sammelsicherung** for a batch. **Markdown-Lesekopie mitsichern** adds a readable copy.
+On the **Chats** tab, click **Chats sichern …**, pick **Codex**, **Antigravity**, or **Claude**, and back up one chat, several selected chats, or use **Sammelsicherung** for a full batch. **Markdown-Lesekopie mitsichern** adds a readable copy.
 
 - **Codex:** Keeps the original session file (`.jsonl` or `.jsonl.zst`). Active and archived chats can be backed up separately.
 - **Google Antigravity:** Backs up `conversation.db` consistently via SQLite backup (including WAL data and an integrity check), along with existing `annotations.pbtxt`, `brain/` (screenshots, artifacts, logs), and a manifest. Active and archived chats can be backed up separately. `conversation_summaries.db` is left untouched; Antigravity rebuilds the sidebar entry on restart.
-- **Claude:** Backs up local Claude Code sessions (`.jsonl`). Standard Claude.ai web/cloud chats are not stored locally and are not included.
+- **Claude:** Backs up local Claude Code sessions (`.jsonl`) along with their sidecar folder, Claude Desktop `local_*.json` metadata, and optional `scratch-workspaces`. Active and archived chats can be backed up separately. Standard Claude.ai web/cloud chats are not stored locally and are not included.
 
 Click **Chat wiederherstellen …** and choose a single chat's backup folder or session file. Agent Restore detects Codex, Antigravity, and Claude automatically and keeps any existing chat with the same ID. A restored Codex chat can be opened directly in Codex; for Antigravity, restart the app to see the chat in the sidebar.
 

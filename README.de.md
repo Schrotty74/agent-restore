@@ -11,11 +11,12 @@ Die technische Bundle-ID (`io.github.schrotty74.codexrestore`) bleibt unverände
 ## Funktionen
 
 - **KI-Einstellungen sichern:** Sichere Einstellungen, Skills, Plugins und lokale MCP-Konfigurationen von Codex, Google Antigravity sowie Claude Desktop und Claude Code. Jeder Anbieter bekommt eine eigene ZIP-Datei.
-- **Gezielt wiederherstellen:** Die App erkennt den Anbieter des ZIP-Backups. Stell eine Datei, einen Skill, ein Plugin oder die gesamte Einrichtung wieder her. Vor dem Ersetzen sichert die App vorhandene Dateien.
-- **Lokale Chats sichern:** Sichere einen einzelnen Chat oder mehrere Chats aus Codex, Google Antigravity oder Claude Code. Bei Codex und Antigravity kannst du aktive und archivierte Chats getrennt sichern. Eine lesbare Markdown-Kopie ist optional.
+- **Gezielt wiederherstellen mit Vorschau:** Die App erkennt den Anbieter des ZIP-Backups. Stell eine Datei, einen Skill, ein Plugin oder die gesamte Einrichtung wieder her. Vor dem Ersetzen zeigt eine dateigenaue Vorschau neue, geänderte, unveränderte, lokal neuere und nur lokale Dateien und prüft Archivpfade sowie Symlinks. Vorhandene Dateien werden vorab gesichert; **Aufräumen …** verschiebt ältere Sicherheitskopien im Hintergrund in den Papierkorb.
+- **Sicherung prüfen & Benachrichtigungen:** **Sicherung prüfen** spielt die neuesten KI-Sicherungen testweise in einen isolierten temporären Ordner zurück und meldet, ob alles vollständig ist. macOS-Mitteilungen informieren über Abschluss oder Abbruch von Backups und Prüfungen.
+- **Lokale Chats sichern:** Sichere einen einzelnen Chat, mehrere markierte Chats oder per Sammelsicherung alle passenden Chats aus Codex, Google Antigravity oder Claude Code. Alle drei Anbieter trennen aktive und archivierte Chats; eine lesbare Markdown-Kopie ist optional.
 - **Einzelne Chats wiederherstellen:** Ein vorhandener Chat mit derselben ID wird nicht überschrieben. Cloud-Chats aus Claude.ai sind nicht enthalten.
 - **Sicherungsziele:** Wähle einen lokalen Ordner und bei Bedarf ein zweites Ziel. Die App vergleicht neue Kopien per SHA-256, bevor sie ältere Sicherungen ablöst.
-- **MCP-Wiederherstellung:** Sichere Apple Mail, PhotoCraft, WordCraft und Pixelmator Pro oder starte die zugehörigen Wiederherstellungswerkzeuge, wenn die MCP-Sicherung eingerichtet ist.
+- **MCP-Wiederherstellung & Codex Monitor:** Sichere Apple Mail, PhotoCraft, WordCraft und Pixelmator Pro oder starte die zugehörigen Wiederherstellungswerkzeuge, wenn die MCP-Sicherung eingerichtet ist. Den gebündelten **Codex Monitor** installierst du über seinen eigenen Reiter.
 
 ## Installation
 
@@ -45,20 +46,22 @@ Für Antigravity- und Claude-Sicherungen ohne MCPs reicht ein leerer Sicherungso
 
 ## Wiederherstellen
 
-- Unter **KI-Wiederherstellung** wählst du ein vorhandenes ZIP von Codex, Google Antigravity oder Claude. Die App erkennt den Anbieter automatisch. Du kannst einzelne Dateien, Skills oder Plugins oder alle enthaltenen Bestandteile wiederherstellen. Bei Antigravity werden auch Skills aus Plugins (etwa `Migrated Codex Settings`, `Firebase`, `Google Calendar`) einzeln im Reiter **Skills** angezeigt. Vorhandene Dateien oder Ordner werden vor dem Ersetzen gesichert.
+- Unter **KI-Wiederherstellung** wählst du ein vorhandenes ZIP von Codex, Google Antigravity oder Claude. Die App erkennt den Anbieter automatisch. Du kannst einzelne Dateien, Skills oder Plugins oder alle enthaltenen Bestandteile wiederherstellen. Vor dem Ersetzen zeigt die Bestätigung, wie viele Dateien neu, geändert, unverändert, auf dem Mac neuer oder nur lokal vorhanden sind, und lehnt unsichere Pfade sowie Symlinks ab. Bei Antigravity werden auch Skills aus Plugins (etwa `Migrated Codex Settings`, `Firebase`, `Google Calendar`) einzeln im Reiter **Skills** angezeigt. Vorhandene Dateien oder Ordner werden vor dem Ersetzen gesichert; **Aufräumen …** verschiebt ältere Sicherheitskopien nach Rückfrage im Hintergrund in den Papierkorb.
+- **Sicherung prüfen** testet die neuesten KI-ZIPs durch eine Wiederherstellung in einen isolierten temporären Ordner und meldet, ob alle Bestandteile vollständig sind.
 - Sicherungen für Codex, Antigravity und Claude erfassen vorhandene Xcode-Verknüpfungen zum englischen und deutschen Humanizer. **Alles wiederherstellen** legt diese Verknüpfungen neu an, wenn die zugehörigen Skills wiederhergestellt werden.
 - Unter **MCP-Wiederherstellung** öffnet die App das gewählte Skript im Terminal. Sie sucht zuerst im ersten und dann im zweiten Sicherungsordner. Starter, Hilfsdateien und Archiv gehören in denselben Ordner. Die [MCP-Anleitungen](MCP-Wiederherstellung/MCP-Server-Ort.md) nennen die Voraussetzungen, etwa Node.js, Xcode Command Line Tools, Anmeldung in Apple Mail und macOS-Berechtigungen.
 - Mit **MCP-Server-Ort ändern …** wählst du über den installierten Starthelfer einen anderen gemeinsamen Server-Ordner aus. Starte die genutzten KI-Apps anschließend neu.
+- **Codex Monitor** lässt sich direkt über den eigenen Reiter installieren und wird in Codex-Sicherungen mitgesichert, wenn die App im Benutzer-Programme-Ordner liegt.
 
 Auf einem neuen Mac überträgst du deine Sicherungsordner separat und wählst ihre neuen Orte in der App aus. Ein vorhandenes KI-ZIP kannst du auch ohne eingerichtete Sicherungsziele öffnen. Das Release enthält nur die App und ihre Skripte; Archive, Zugangsdaten und lokale Einstellungen bleiben bei dir.
 
 ## Lokale Chats sichern und wiederherstellen
 
-Unter **Chats → Chats sichern …** wählst du oben den Anbieter (**Codex**, **Antigravity** oder **Claude**) und sicherst einen einzelnen Chat oder per **Sammelsicherung** alle passenden Chats auf einmal. Mit **Markdown-Lesekopie mitsichern** legst du zusätzlich eine lesbare Datei ab.
+Unter **Chats → Chats sichern …** wählst du oben den Anbieter (**Codex**, **Antigravity** oder **Claude**) und sicherst einen einzelnen Chat, mehrere markierte Chats oder per **Sammelsicherung** alle passenden Chats auf einmal. Mit **Markdown-Lesekopie mitsichern** legst du zusätzlich eine lesbare Datei ab.
 
 - **Codex:** Sichert die Original-Sitzungsdatei (`.jsonl` oder `.jsonl.zst`). Aktive und archivierte Chats lassen sich getrennt in Sammelsicherungen packen.
 - **Google Antigravity:** Sichert `conversation.db` konsistent per SQLite-Backup (inklusive WAL-Daten und Integritätsprüfung) sowie vorhandene `annotations.pbtxt`, `brain/` (Screenshots, Artefakte, Logs) und ein Manifest. Aktive und archivierte Chats lassen sich getrennt sichern. `conversation_summaries.db` wird nicht verändert; Antigravity baut den Seiteneintrag nach einem Neustart selbst wieder auf.
-- **Claude:** Sichert lokale Claude-Code-Sitzungen (`.jsonl`). Klassische Claude.ai-Chats liegen in der Cloud und werden hier nicht erfasst.
+- **Claude:** Sichert lokale Claude-Code-Sitzungen (`.jsonl`) samt zugehörigem Sidecar-Ordner, Claude-Desktop-Metadaten (`local_*.json`) und optionalen `scratch-workspaces`. Aktive und archivierte Chats lassen sich getrennt sichern. Klassische Claude.ai-Chats liegen in der Cloud und werden hier nicht erfasst.
 
 Wähle unter **Chat wiederherstellen …** den Sicherungsordner eines einzelnen Chats oder seine Sitzungsdatei. Agent Restore erkennt Codex, Antigravity und Claude automatisch und erhält vorhandene Chats mit derselben ID. Ein wiederhergestellter Codex-Chat lässt sich direkt in Codex öffnen; bei Antigravity genügt ein Neustart der App, damit der Chat wieder in der Seitenleiste erscheint.
 
