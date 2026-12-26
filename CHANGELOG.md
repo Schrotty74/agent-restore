@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3
+
+First stable release under the name **Agent Restore** (keeping bundle identifier `io.github.schrotty74.codexrestore`), consolidating `1.3-beta.1` through `1.3-beta.7`:
+
+- **Multi-AI setup backups and restores:** Back up and selectively or fully restore **Codex**, **Google Antigravity**, and **Claude (Desktop & Claude Code)** alongside the four shared MCP servers, with separate checkboxes on **KI & MCPs** (all unchecked by default for new users). Each provider writes its own ZIP with caches, cookies, and live tokens excluded, and restores save existing files before replacing them.
+- **Local chat backups and duplicate-safe restores:** Back up single chats or multi-selected batches (with active and archived chats separated and optional Markdown copies) for Codex (`.jsonl` / `.jsonl.zst`), Google Antigravity (WAL-safe SQLite `conversation.db`, `annotations.pbtxt`, `brain/`), and Claude Code (`.jsonl`, sidecar directory, Desktop `local_*.json`, optional `scratch-workspaces`).
+- **Verification and safety:** Added sandboxed **Sicherung prüfen** backup verification, file-level restore previews with path and symlink validation, background safety-copy cleanup (**Aufräumen …**), completion notifications, locked restore controls during active previews/restores, and bytecode-free execution (`python3 -B`) inside the signed app bundle.
+- **CLI and documentation:** Synced the Terminal launcher (`Alle Codex- und MCP-Backups.command`) with app provider checkboxes, shared provider specs in `Scripts/backup_spec.py`, added automated unit tests (`Scripts/test_scripts.py`), and documented creating a first-time backup layout in `BUILD.md`.
+
 ## 1.3-beta.7
 
 - Prevent bundled Python scripts from writing `__pycache__` files inside the signed app bundle (`python3 -B` in the app and launcher, `sys.dont_write_bytecode = True` in bundled scripts, and clearing `Scripts/__pycache__` before signing in `build-release.sh`).

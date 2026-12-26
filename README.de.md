@@ -6,7 +6,7 @@ Agent Restore (früher Codex Restore) sichert KI-Einstellungen und lokale Chats 
 
 Die technische Bundle-ID (`io.github.schrotty74.codexrestore`) bleibt unverändert, damit bestehende Einstellungen und Sicherungsziele erhalten bleiben.
 
-[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.7) unterstützt zusätzlich Antigravity und Claude. Die [stabile Version 1.2](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) heißt noch Codex Restore und unterstützt Codex und MCPs.
+[Agent Restore 1.3](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3) unterstützt zusätzlich Antigravity und Claude. Die [vorherige Version 1.2](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) heißt noch Codex Restore und unterstützt Codex und MCPs.
 
 ## Funktionen
 
@@ -66,7 +66,7 @@ Wähle unter **Chat wiederherstellen …** den Sicherungsordner eines einzelnen 
 
 - **Codex:** Sicherung, Wiederherstellung und Einzel-Chat-Wiederherstellung wurden getestet.
 - **Google Antigravity:** Konfigurationssicherung (inkl. SHA-256-Abgleich und Plugin-Skills) sowie Sicherung, Löschen und Wiederherstellen eines Test-Chats (sichtbar nach Neustart) wurden getestet.
-- **Claude:** Durch automatisierte Tests in einer isolierten Umgebung abgedeckt, mangels Abo noch nicht live getestet.
+- **Claude:** Konfigurationssicherung sowie lokale Chat-Sicherung und -Wiederherstellung wurden live und zusätzlich per automatisierten Tests in einer isolierten Umgebung getestet.
 - **Neuer Mac:** Eine vollständige Wiederherstellung auf einem frisch eingerichteten Mac steht noch aus.
 
 Im Menü **Darstellung** stehen System, Glass, Elfenbein und Herbst zur Auswahl. Liquid-Glass-Steuerelemente setzen macOS 26 oder neuer voraus. Ab macOS 27 reagieren die nativen Glasbuttons auf Mausbewegungen.

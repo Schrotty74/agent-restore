@@ -6,7 +6,7 @@ Agent Restore (formerly Codex Restore) backs up and restores AI tool settings an
 
 The bundle identifier (`io.github.schrotty74.codexrestore`) stays the same so existing preferences and backup folders carry over.
 
-[Agent Restore 1.3 Beta](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3-beta.7) adds Antigravity and Claude support. The [stable 1.2 release](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) is still called Codex Restore and supports Codex and MCPs.
+[Agent Restore 1.3](https://github.com/Schrotty74/agent-restore/releases/tag/v1.3) adds Antigravity and Claude support alongside Codex and MCPs. The [previous 1.2 release](https://github.com/Schrotty74/agent-restore/releases/tag/v1.2) is still called Codex Restore and supports Codex and MCPs.
 
 ## Features
 
@@ -68,7 +68,7 @@ Click **Chat wiederherstellen …** and choose a single chat's backup folder or 
 
 - **Codex:** Setup backups, restores, and single-chat restoration have been tested.
 - **Google Antigravity:** Configuration backups (including SHA-256 verification and plugin skills) plus backing up, deleting, and restoring a test chat (visible after restart) have been tested.
-- **Claude:** Covered by automated tests in an isolated environment; not yet tested live because no subscription is active.
+- **Claude:** Setup backups and local chat backups and restores have been tested live, in addition to automated tests in an isolated environment.
 - **Fresh Mac:** A full restore on a freshly configured Mac remains to be tested.
 
 The **Darstellung** menu offers System, Glass, Elfenbein (Ivory), and Herbst (Autumn). Liquid Glass controls require macOS 26 or later. On macOS 27, the native glass buttons respond to mouse interaction.
