@@ -1,3 +1,3 @@
 # Next steps
 
-- Prepare and publish the final `1.3` release on GitHub once approved.
+- Test a full end-to-end restore on a freshly configured Mac.
